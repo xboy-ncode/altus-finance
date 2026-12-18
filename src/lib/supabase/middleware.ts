@@ -6,6 +6,11 @@ function isPublicPath(pathname: string) {
     pathname === '/' ||
     pathname.startsWith('/register') ||
     pathname.startsWith('/pricing') ||
+    pathname.startsWith('/privacy') ||
+    pathname.startsWith('/terms') ||
+    pathname === '/sitemap.xml' ||
+    pathname === '/robots.txt' ||
+    pathname.startsWith('/opengraph-image') ||
     pathname.startsWith('/api/') ||
     pathname.startsWith('/auth/')
   )
