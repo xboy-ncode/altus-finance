@@ -1,47 +1,65 @@
 "use client"
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Badge } from '@/app/components/ui/badge';
 import { Label } from '@/app/components/ui/label';
 import {
     Send,
     MessageSquare,
     Smile,
-    Meh,
-    Frown,
     Star,
     Sparkles,
     CheckCircle2,
     ThumbsUp,
-    AlertCircle
+    AlertCircle,
+    Loader2
 } from 'lucide-react';
-import PageLoader from '@/app/components/ui/page-loader';
 import { useTranslation } from 'react-i18next';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useToast } from '@/app/components/ui/toast';
+import { submitFeedback } from '@/lib/actions/feedback';
+import { motion } from 'framer-motion';
 
 export default function FeedbackPage() {
     const { t } = useTranslation();
-    const [isLoading, setIsLoading] = useState(true);
+    const { toast } = useToast();
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [rating, setRating] = useState(0);
     const [feedbackType, setFeedbackType] = useState('feature');
+    const [subject, setSubject] = useState('');
+    const [message, setMessage] = useState('');
 
-    useEffect(() => {
-        const timer = setTimeout(() => setIsLoading(false), 500);
-        return () => clearTimeout(timer);
-    }, []);
-
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        setIsLoading(true);
-        // Simulate API call
-        setTimeout(() => {
-            setIsLoading(false);
-            setIsSubmitted(true);
-        }, 1500);
+        if (!subject.trim() || !message.trim()) {
+            toast.error('Completa el asunto y el mensaje.');
+            return;
+        }
+        setIsSubmitting(true);
+        try {
+            const res = await submitFeedback({
+                type: feedbackType,
+                rating,
+                subject: subject.trim(),
+                message: message.trim(),
+            });
+            if (res.success) {
+                setSubject('');
+                setMessage('');
+                setRating(0);
+                setIsSubmitted(true);
+                toast.success('¡Gracias por tu sugerencia!');
+            } else {
+                toast.error(res.error || 'No se pudo enviar el feedback');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Error inesperado al enviar el feedback');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     const feedbackTypes = [
@@ -72,7 +90,6 @@ export default function FeedbackPage() {
     }
 
     return (
-        <PageLoader loading={isLoading} message={t('common.loading')}>
             <div className="p-6 max-w-4xl mx-auto space-y-8 pb-20">
                 {/* Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -182,7 +199,14 @@ export default function FeedbackPage() {
                                     {/* Subject */}
                                     <div className="space-y-2">
                                         <Label htmlFor="subject">{t('feedback.subject')}</Label>
-                                        <Input id="subject" placeholder={t('feedback.subjectPlaceholder')} required />
+                                        <Input
+                                            id="subject"
+                                            value={subject}
+                                            onChange={(e) => setSubject(e.target.value)}
+                                            placeholder={t('feedback.subjectPlaceholder')}
+                                            disabled={isSubmitting}
+                                            required
+                                        />
                                     </div>
 
                                     {/* Message */}
@@ -191,6 +215,9 @@ export default function FeedbackPage() {
                                         <textarea
                                             id="message"
                                             rows={5}
+                                            value={message}
+                                            onChange={(e) => setMessage(e.target.value)}
+                                            disabled={isSubmitting}
                                             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                                             placeholder={t('feedback.messagePlaceholder')}
                                             required
@@ -198,8 +225,9 @@ export default function FeedbackPage() {
                                     </div>
                                 </CardContent>
                                 <CardFooter>
-                                    <Button type="submit" className="w-full gap-2 h-11 text-lg">
-                                        <Send size={18} /> {t('feedback.sendButton')}
+                                    <Button type="submit" className="w-full gap-2 h-11 text-lg" disabled={isSubmitting}>
+                                        {isSubmitting ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                                        {isSubmitting ? 'Enviando...' : t('feedback.sendButton')}
                                     </Button>
                                 </CardFooter>
                             </form>
@@ -207,6 +235,5 @@ export default function FeedbackPage() {
                     </div>
                 </div>
             </div>
-        </PageLoader>
     );
 }

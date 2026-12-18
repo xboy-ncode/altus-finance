@@ -29,10 +29,12 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/app/components/ui/sidebar"
-import { signOut } from "@/app/lib/actions/auth-providers"
+import { useRouter } from "next/navigation"
+import { signOut } from "@/lib/actions/auth-providers"
 
 export function NavUser({ user, plan }) {
   const { isMobile } = useSidebar()
+  const router = useRouter()
   const hasPlan = plan?.label !== 'Free'
   const PlanIcon = plan?.icon
 
@@ -86,7 +88,7 @@ export function NavUser({ user, plan }) {
             <DropdownMenuSeparator />
             {!hasPlan && (
               <DropdownMenuGroup>
-                <DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push('/pricing')}>
                   <Sparkles />
                   Upgrade to Pro
                 </DropdownMenuItem>
@@ -94,15 +96,15 @@ export function NavUser({ user, plan }) {
             )}
             {!hasPlan && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => router.push('/settings?tab=profile')}>
                 <BadgeCheck />
                 Mi Cuenta
               </DropdownMenuItem>
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => router.push('/pricing')}>
                 <CreditCard />
                 Facturación
               </DropdownMenuItem>
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => router.push('/settings')}>
                 <Bell />
                 Notificaciones
               </DropdownMenuItem>

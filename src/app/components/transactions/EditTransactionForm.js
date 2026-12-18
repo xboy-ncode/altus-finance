@@ -27,8 +27,9 @@ import { Label } from '@/app/components/ui/label';
 import { Button } from '@/app/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { useTranslation } from 'react-i18next';
-import { updateTransaction } from '@/app/lib/actions/transactions';
-import { getUserAccounts, getUserCategories } from '@/app/lib/actions/data-fetching';
+import { useToast } from '@/app/components/ui/toast';
+import { updateTransaction } from '@/lib/actions/transactions';
+import { getUserAccounts, getUserCategories } from '@/lib/actions/data-fetching';
 
 const iconMap = {
     Coffee,
@@ -44,6 +45,7 @@ const iconMap = {
 
 export default function EditTransactionForm({ transaction, onUpdateTransaction, onCancel }) {
     const { t } = useTranslation();
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [dbAccounts, setDbAccounts] = useState([]);
     const [dbCategories, setDbCategories] = useState([]);
@@ -92,15 +94,15 @@ export default function EditTransactionForm({ transaction, onUpdateTransaction, 
         const isTransfer = formData.type === 'Transferencia';
 
         if (!formData.description || !formData.date || !formData.accountId) {
-            alert(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
+            toast.error(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
             return;
         }
 
         if (isTransfer) {
-            alert('La edición de transferencias no está soportada aún.');
+            toast.error('La edición de transferencias no está soportada aún.');
             return;
         } else if (!formData.amount) {
-            alert(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
+            toast.error(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
             return;
         }
 
@@ -111,7 +113,6 @@ export default function EditTransactionForm({ transaction, onUpdateTransaction, 
 
             const result = await updateTransaction(
                 transaction.id,
-                transaction.amount, // Old amount
                 {
                     description: formData.description,
                     amount: finalAmount,
@@ -124,13 +125,14 @@ export default function EditTransactionForm({ transaction, onUpdateTransaction, 
             );
 
             if (result.success) {
+                toast.success('Transacción actualizada');
                 onUpdateTransaction();
             } else {
-                alert(result.error || 'Error al actualizar la transacción');
+                toast.error(result.error || 'Error al actualizar la transacción');
             }
         } catch (error) {
             console.error(error);
-            alert('Error inesperado');
+            toast.error('Error inesperado');
         } finally {
             setLoading(false);
         }

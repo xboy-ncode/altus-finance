@@ -27,8 +27,9 @@ import { Label } from '@/app/components/ui/label';
 import { Button } from '@/app/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { useTranslation } from 'react-i18next';
-import { createTransaction, createTransfer } from '@/app/lib/actions/transactions';
-import { getUserAccounts, getUserCategories } from '@/app/lib/actions/data-fetching';
+import { useToast } from '@/app/components/ui/toast';
+import { createTransaction, createTransfer } from '@/lib/actions/transactions';
+import { getUserAccounts, getUserCategories } from '@/lib/actions/data-fetching';
 
 const iconMap = {
     Coffee,
@@ -44,6 +45,7 @@ const iconMap = {
 
 export default function AddTransactionForm({ onAddTransaction, onCancel }) {
     const { t } = useTranslation();
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [dbAccounts, setDbAccounts] = useState([]);
     const [dbCategories, setDbCategories] = useState([]);
@@ -92,21 +94,21 @@ export default function AddTransactionForm({ onAddTransaction, onCancel }) {
         const isTransfer = formData.type === 'Transferencia';
 
         if (!formData.description || !formData.date || !formData.accountId) {
-            alert(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
+            toast.error(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
             return;
         }
 
         if (isTransfer) {
             if (!formData.toAccountId || !formData.amount || !formData.toAmount) {
-                alert(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios para la transferencia (ambas cuentas y montos)'));
+                toast.error(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios para la transferencia (ambas cuentas y montos)'));
                 return;
             }
             if (formData.accountId === formData.toAccountId) {
-                alert('La cuenta origen y destino deben ser distintas');
+                toast.error('La cuenta origen y destino deben ser distintas');
                 return;
             }
         } else if (!formData.amount) {
-            alert(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
+            toast.error(t('transactions.addFieldsRequired', 'Por favor complete todos los campos obligatorios'));
             return;
         }
 
@@ -125,9 +127,10 @@ export default function AddTransactionForm({ onAddTransaction, onCancel }) {
                 });
 
                 if (result.success) {
+                    toast.success('Transferencia registrada');
                     onAddTransaction(result.data);
                 } else {
-                    alert(result.error || 'Error al guardar la transferencia');
+                    toast.error(result.error || 'Error al guardar la transferencia');
                 }
             } else {
                 const amountNum = parseFloat(formData.amount);
@@ -144,14 +147,15 @@ export default function AddTransactionForm({ onAddTransaction, onCancel }) {
                 });
 
                 if (result.success) {
+                    toast.success('Transacción registrada');
                     onAddTransaction(result.data);
                 } else {
-                    alert(result.error || 'Error al guardar la transacción');
+                    toast.error(result.error || 'Error al guardar la transacción');
                 }
             }
         } catch (error) {
             console.error(error);
-            alert('Error inesperado');
+            toast.error('Error inesperado');
         } finally {
             setLoading(false);
         }

@@ -5,14 +5,17 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/app/components/ui/button'
 import { Input } from '@/app/components/ui/input'
 import { Label } from '@/app/components/ui/label'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/app/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from '@/app/components/ui/dialog'
 import { Plus, Tag, Calendar as CalendarIcon, Trash2, Check, Hourglass, CheckCircle2, Pencil } from 'lucide-react'
 import { addTravelExpense, editTravelExpense, deleteTravelExpense } from '@/lib/actions/travel'
+import { useToast } from '@/app/components/ui/toast'
 
 export default function TravelExpensesList({ goalId, expenses, currency, totalSaved = 0, targetAmount = 0 }) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [deleteTargetId, setDeleteTargetId] = useState(null)
   const router = useRouter()
+  const { toast } = useToast()
   
   const [editingExpense, setEditingExpense] = useState(null)
   
@@ -39,7 +42,7 @@ export default function TravelExpensesList({ goalId, expenses, currency, totalSa
       : totalAssigned
 
     if (currentAssigned + expenseAmount > targetAmount) {
-      alert(`El gasto supera el límite de la meta. Tienes asignado ${currentAssigned} ${currency} de ${targetAmount} ${currency}. Puedes asignar máximo ${targetAmount - currentAssigned} ${currency}.`)
+      toast.error(`El gasto supera el límite de la meta. Puedes asignar máximo ${Math.max(0, targetAmount - currentAssigned)} ${currency}.`)
       setLoading(false)
       return
     }
@@ -52,23 +55,26 @@ export default function TravelExpensesList({ goalId, expenses, currency, totalSa
     }
     
     if (!res.success) {
-      alert(res.error)
+      toast.error(res.error || 'Error al guardar el ítem.')
     } else {
       setOpen(false)
       setEditingExpense(null)
+      toast.success(editingExpense ? 'Ítem actualizado' : 'Ítem agregado')
       router.refresh()
     }
     setLoading(false)
   }
 
-  async function handleDeleteExpense(id) {
-    if (!confirm('¿Seguro que deseas eliminar este ítem del presupuesto?')) return
+  async function confirmDeleteExpense() {
+    if (!deleteTargetId) return
     setLoading(true)
-    const res = await deleteTravelExpense(id, goalId)
+    const res = await deleteTravelExpense(deleteTargetId, goalId)
     setLoading(false)
     if (!res.success) {
-      alert(res.error)
+      toast.error(res.error || 'Error al eliminar el ítem.')
     } else {
+      setDeleteTargetId(null)
+      toast.success('Ítem eliminado')
       router.refresh()
     }
   }
@@ -201,7 +207,7 @@ export default function TravelExpensesList({ goalId, expenses, currency, totalSa
                     <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" onClick={() => openEditModal(expense)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteExpense(expense.id)}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setDeleteTargetId(expense.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -211,6 +217,23 @@ export default function TravelExpensesList({ goalId, expenses, currency, totalSa
           </div>
         )}
       </div>
+
+      <Dialog open={!!deleteTargetId} onOpenChange={(val) => { if (!val && !loading) setDeleteTargetId(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">Eliminar ítem</DialogTitle>
+            <DialogDescription>
+              ¿Seguro que deseas eliminar este ítem del presupuesto? Esta acción no se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTargetId(null)} disabled={loading}>Cancelar</Button>
+            <Button variant="destructive" onClick={confirmDeleteExpense} disabled={loading}>
+              {loading ? 'Eliminando...' : 'Eliminar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

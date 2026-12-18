@@ -9,34 +9,42 @@ import { Label } from '@/app/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Rocket, Loader2 } from 'lucide-react';
-import { signInWithGoogle, signInWithEmail } from '@/app/lib/actions/auth-providers';
+import { signInWithGoogle, signInWithEmail } from '@/lib/actions/auth-providers';
+import { useToast } from '@/app/components/ui/toast';
 
 
 export default function RegisterPage() {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [email, setEmail] = useState('');
   const [codeLoading, setCodeLoading] = useState(false);
+  const [nextPath, setNextPath] = useState('/dashboard');
 
 
   // Detectar si Supabase redirigió el magic link aquí con un ?code= en la URL
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const nextParam = params.get('next');
+    const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+      ? nextParam
+      : '/dashboard';
+    setNextPath(safeNext);
+
     const code = params.get('code');
     if (!code) return;
 
     // El PKCE code verifier está en las cookies del servidor,
     // así que redirigimos al API route server-side para que lo intercambie
     setCodeLoading(true);
-    console.log('[REGISTER PAGE] code detectado, redirigiendo al server para intercambio');
-    window.location.href = `/api/auth/exchange?code=${code}`;
+    window.location.href = `/api/auth/exchange?code=${encodeURIComponent(code)}&next=${encodeURIComponent(safeNext)}`;
   }, []);
 
   const handleGoogleLogin = async () => {
     setLoading(true);
-    await signInWithGoogle();
+    await signInWithGoogle(nextPath);
   };
 
   const handleEmailLogin = async (e) => {
@@ -44,13 +52,14 @@ export default function RegisterPage() {
     if (!email) return;
     
     setEmailLoading(true);
-    const result = await signInWithEmail(email);
+    const result = await signInWithEmail(email, nextPath);
     setEmailLoading(false);
     
     if (result?.success) {
       setSent(true);
+      toast.success('Enlace mágico enviado a tu correo');
     } else {
-      alert(result?.error || 'Error al enviar el código');
+      toast.error(result?.error || 'Error al enviar el código');
     }
   };
 

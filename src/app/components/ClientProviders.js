@@ -2,7 +2,7 @@
 import React from 'react';
 import { ThemeProvider } from './theme-provider';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
-import Layout from './common/Layout';
+import { ToastProvider } from './ui/toast';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../i18n/i18n';
 
@@ -27,11 +27,13 @@ export default function ClientProviders({ children }) {
       disableTransitionOnChange
     >
       <SettingsProvider>
-        <I18nextProvider i18n={i18n}>
-          <LanguageUpdater>
-            {children}
-          </LanguageUpdater>
-        </I18nextProvider>
+        <ToastProvider>
+          <I18nextProvider i18n={i18n}>
+            <LanguageUpdater>
+              {children}
+            </LanguageUpdater>
+          </I18nextProvider>
+        </ToastProvider>
       </SettingsProvider>
     </ThemeProvider>
   );

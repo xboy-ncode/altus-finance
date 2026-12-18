@@ -27,13 +27,14 @@ import {
 } from '@/app/components/ui/sheet';
 import { ArrowUpDown, Search, Plus, Pencil, Trash2, Eye, TrendingUp, TrendingDown, ArrowLeftRight, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
 import { useSettings } from '@/app/components/contexts/SettingsContext';
+import { useToast } from '@/app/components/ui/toast';
 import PageLoader from '@/app/components/ui/page-loader';
 import AddTransactionForm from '@/app/components/transactions/AddTransactionForm';
 import EditTransactionForm from '@/app/components/transactions/EditTransactionForm';
+import { getUserCategories } from '@/lib/actions/data-fetching';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 
-const CATEGORIES = ['Alimentación', 'Transporte', 'Entretenimiento', 'Servicios', 'Compras', 'Salud', 'Educación', 'Vivienda', 'Otros', 'Salario', 'Ingresos Extra', 'Inversiones', 'Impuestos', 'Ahorros'];
 const TYPES = ['Ingreso', 'Gasto', 'Transferencia'];
 const PAGE_SIZE = 10;
 
@@ -57,6 +58,7 @@ const typeBadge = {
 
 export default function TransactionsPage() {
     const [transactions, setTransactions] = useState([]);
+    const [availableCategories, setAvailableCategories] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchText, setSearchText] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('all');
@@ -68,16 +70,24 @@ export default function TransactionsPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = newest first
     const { formatCurrency, formatDate } = useSettings();
+    const { toast } = useToast();
     const { t } = useTranslation();
 
     const fetchTransactions = async () => {
         try {
-            const res = await fetch('/api/transactions');
+            const [res, cats] = await Promise.all([
+                fetch('/api/transactions'),
+                getUserCategories().catch(() => []),
+            ]);
             if (!res.ok) throw new Error('Failed to fetch transactions');
             const data = await res.json();
             setTransactions(data);
+            const namesFromDb = (cats || []).map((c) => c.name);
+            const namesFromTxs = data.map((tx) => tx.category).filter(Boolean);
+            setAvailableCategories([...new Set([...namesFromDb, ...namesFromTxs])]);
         } catch (error) {
             console.error('Error cargando transacciones:', error);
+            toast.error('Error al cargar las transacciones');
         } finally {
             setIsLoading(false);
         }
@@ -111,16 +121,18 @@ export default function TransactionsPage() {
         if (!deleteTarget) return;
         setIsDeleting(true);
         try {
-            const { deleteTransaction } = await import('@/app/lib/actions/transactions');
-            const res = await deleteTransaction(deleteTarget.id, deleteTarget.accountId, deleteTarget.amount);
+            const { deleteTransaction } = await import('@/lib/actions/transactions');
+            const res = await deleteTransaction(deleteTarget.id);
             if (res.success) {
                 await fetchTransactions(); // Refrescar lista completa para sincronizar
                 setDeleteTarget(null);
+                toast.success('Transacción eliminada');
             } else {
-                alert(res.error || 'Error eliminando transacción');
+                toast.error(res.error || 'Error eliminando transacción');
             }
         } catch (error) {
             console.error(error);
+            toast.error('Error inesperado al eliminar');
         } finally {
             setIsDeleting(false);
         }
@@ -192,7 +204,7 @@ export default function TransactionsPage() {
                                 <SelectTrigger><SelectValue placeholder={t('transactions.category')} /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">{t('transactions.filterAllCategories')}</SelectItem>
-                                    {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                    {availableCategories.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                             <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -265,7 +277,7 @@ export default function TransactionsPage() {
                                             </span>
                                         </div>
                                         {/* Actions */}
-                                        <div className="md:col-span-2 flex items-center justify-end md:justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="md:col-span-2 flex items-center justify-end md:justify-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); setSelectedTx(tx); }}>
                                                 <Eye className="h-3.5 w-3.5" />
                                             </Button>
@@ -300,9 +312,15 @@ export default function TransactionsPage() {
                                 <Button variant="ghost" size="icon" className="h-8 w-8" disabled={currentPage <= 1} onClick={() => setCurrentPage(p => p - 1)}>
                                     <ChevronLeft className="h-4 w-4" />
                                 </Button>
-                                {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                                    const page = i + 1;
-                                    return (
+                                {(() => {
+                                    const maxVisible = 5;
+                                    let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+                                    let endPage = startPage + maxVisible - 1;
+                                    if (endPage > totalPages) {
+                                        endPage = totalPages;
+                                        startPage = Math.max(1, endPage - maxVisible + 1);
+                                    }
+                                    return Array.from({ length: endPage - startPage + 1 }, (_, i) => startPage + i).map((page) => (
                                         <Button
                                             key={page}
                                             variant={currentPage === page ? 'default' : 'ghost'}
@@ -312,8 +330,8 @@ export default function TransactionsPage() {
                                         >
                                             {page}
                                         </Button>
-                                    );
-                                })}
+                                    ));
+                                })()}
                                 <Button variant="ghost" size="icon" className="h-8 w-8" disabled={currentPage >= totalPages} onClick={() => setCurrentPage(p => p + 1)}>
                                     <ChevronRight className="h-4 w-4" />
                                 </Button>

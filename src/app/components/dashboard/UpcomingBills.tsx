@@ -1,5 +1,4 @@
-import React, { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState } from 'react';
 import { Badge } from '@/app/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/app/components/ui/dialog';
 import { Calendar} from '@/app/components/ui/calendar'
@@ -8,28 +7,43 @@ import { Label } from '@/app/components/ui/label';
 import { Button } from '@/app/components/ui/button';
 import { Plus, Home, Zap, Wifi, Car, FileText, Calendar as CalendarIcon, Trash2, Check, X } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
+import { useToast } from '../ui/toast';
 import { useTranslation } from 'react-i18next';
 import { addBill, deleteBill, markBillAsPaid } from '@/lib/actions/bills';
 
 const AddBillForm = ({ onAddBill, onCancel }) => {
     const { t } = useTranslation();
+    const { toast } = useToast();
 
-const [date, setDate] = React.useState<Date | undefined>(new Date())
+    const [date, setDate] = React.useState<Date | undefined>(new Date());
 
-    
     const [formData, setFormData] = useState({
         name: '',
         amount: '',
-        dueDate: '',
+        dueDate: new Date().toISOString(),
         iconType: 'file'
     });
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        const parsedAmount = parseFloat(formData.amount);
+        if (!formData.name.trim()) {
+            toast.error('Ingresa un nombre para el pago.');
+            return;
+        }
+        if (isNaN(parsedAmount) || parsedAmount <= 0) {
+            toast.error('Ingresa un monto mayor a 0.');
+            return;
+        }
+        if (!formData.dueDate) {
+            toast.error('Selecciona una fecha de vencimiento.');
+            return;
+        }
+
         onAddBill({
             ...formData,
-            id: Date.now(),
-            amount: parseFloat(formData.amount),
+            name: formData.name.trim(),
+            amount: parsedAmount,
             isPaid: false,
             color: 'bg-primary/10 text-primary'
         });
@@ -87,10 +101,11 @@ const [date, setDate] = React.useState<Date | undefined>(new Date())
     );
 };
 
-const UpcomingBills = ({ bills = [] }) => {
+const UpcomingBills = ({ bills = [], onBillsChange }: { bills?: any[]; onBillsChange?: () => void }) => {
     const [billsList, setBillsList] = useState(bills);
     const [showAddForm, setShowAddForm] = useState(false);
     const { formatCurrency, formatDate } = useSettings();
+    const { toast } = useToast();
     const { t } = useTranslation();
 
     const getDaysRemaining = (dueDate) => {
@@ -110,44 +125,49 @@ const UpcomingBills = ({ bills = [] }) => {
         return { status: 'upcoming', variant: 'secondary' };
     };
 
-    const [isPending, startTransition] = useTransition();
-    const router = useRouter();
-
     // Sincronizar billsList si los bills del servidor cambian
     React.useEffect(() => {
         setBillsList(bills);
     }, [bills]);
 
     const handleAddBill = async (newBill) => {
-        // Optimistic update
-        setBillsList(prevBills => [...prevBills, { ...newBill, isPaid: false }]);
-        
+        const tempId = `temp-${Date.now()}`;
+        setBillsList(prevBills => [...prevBills, { ...newBill, id: tempId, isPaid: false }]);
+
         const res = await addBill(newBill);
         if (res.success && res.bill) {
-            router.refresh();
+            setBillsList(prevBills => prevBills.map(b => (b.id === tempId ? res.bill : b)));
+            toast.success('Pago registrado');
+            onBillsChange?.();
         } else {
-            console.error('Error adding bill:', res.error);
-            router.refresh(); // revert
+            setBillsList(prevBills => prevBills.filter(b => b.id !== tempId));
+            toast.error(res.error || 'Error al agregar el pago.');
         }
     };
 
     const handleDeleteBill = async (id: string) => {
+        const previousBills = billsList;
         setBillsList(prevBills => prevBills.filter(b => b.id !== id));
         const res = await deleteBill(id);
         if (res.success) {
-            router.refresh();
+            toast.success('Pago eliminado');
+            onBillsChange?.();
         } else {
-            router.refresh();
+            setBillsList(previousBills);
+            toast.error(res.error || 'Error al eliminar el pago.');
         }
     };
 
     const handleTogglePaid = async (id: string, currentIsPaid: boolean) => {
+        const previousBills = billsList;
         setBillsList(prevBills => prevBills.map(b => b.id === id ? { ...b, isPaid: !currentIsPaid } : b));
         const res = await markBillAsPaid(id, !currentIsPaid);
         if (res.success) {
-            router.refresh();
+            toast.success(!currentIsPaid ? 'Marcado como pagado' : 'Marcado como pendiente');
+            onBillsChange?.();
         } else {
-            router.refresh();
+            setBillsList(previousBills);
+            toast.error(res.error || 'Error al actualizar el pago.');
         }
     };
 
@@ -203,7 +223,7 @@ const UpcomingBills = ({ bills = [] }) => {
                                         {getStatusText()}
                                     </Badge>
                                 </div>
-                                <div className="flex flex-col gap-1 ml-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div className="flex flex-col gap-1 ml-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                                     <Button 
                                         variant="ghost" 
                                         size="icon" 

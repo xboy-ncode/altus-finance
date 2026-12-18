@@ -21,6 +21,7 @@ import {
 } from '@/app/components/ui/dropdown-menu';
 import PageLoader from '@/app/components/ui/page-loader';
 import { useSettings } from '@/app/components/contexts/SettingsContext';
+import { useToast } from '@/app/components/ui/toast';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Target, Plus, MoreVertical, Edit, Trash2, Heart, Car, MapPin, Laptop, ShieldAlert, Sparkles, ExternalLink } from 'lucide-react';
@@ -41,15 +42,16 @@ const AnimatedProgress = ({ value, colorClass }) => {
 };
 
 const ICONS = {
-    property: { icon: Car, label: 'Vehículo', bg: 'bg-blue-500/10', color: 'text-blue-500', fill: 'bg-blue-500' },
-    travel: { icon: MapPin, label: 'Viaje', bg: 'bg-emerald-500/10', color: 'text-emerald-500', fill: 'bg-emerald-500' },
-    product: { icon: Laptop, label: 'Tecnología', bg: 'bg-indigo-500/10', color: 'text-indigo-500', fill: 'bg-indigo-500' },
-    event: { icon: ShieldAlert, label: 'Emergencia', bg: 'bg-rose-500/10', color: 'text-rose-500', fill: 'bg-rose-500' },
-    custom: { icon: Sparkles, label: 'Personalizado', bg: 'bg-amber-500/10', color: 'text-amber-500', fill: 'bg-amber-500' },
+    property: { icon: Car, label: 'Vehículo', bg: 'bg-blue-500/10', color: 'text-blue-500', fill: 'bg-blue-500', border: 'border-blue-500' },
+    travel: { icon: MapPin, label: 'Viaje', bg: 'bg-emerald-500/10', color: 'text-emerald-500', fill: 'bg-emerald-500', border: 'border-emerald-500' },
+    product: { icon: Laptop, label: 'Tecnología', bg: 'bg-indigo-500/10', color: 'text-indigo-500', fill: 'bg-indigo-500', border: 'border-indigo-500' },
+    event: { icon: ShieldAlert, label: 'Emergencia', bg: 'bg-rose-500/10', color: 'text-rose-500', fill: 'bg-rose-500', border: 'border-rose-500' },
+    custom: { icon: Sparkles, label: 'Personalizado', bg: 'bg-amber-500/10', color: 'text-amber-500', fill: 'bg-amber-500', border: 'border-amber-500' },
 };
 
 export default function WishlistsPage() {
     const { formatCurrency } = useSettings();
+    const { toast } = useToast();
     const { t } = useTranslation();
     const router = useRouter();
     const [isLoading, setIsLoading] = useState(true);
@@ -93,7 +95,10 @@ export default function WishlistsPage() {
     };
 
     const handleSave = async () => {
-        if (!formData.name || !formData.target) return;
+        if (!formData.name || !formData.target) {
+            toast.error('Completa el nombre y el monto objetivo.');
+            return;
+        }
         setIsSaving(true);
         try {
             if (editingGoal) {
@@ -102,18 +107,32 @@ export default function WishlistsPage() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(formData)
                 });
-                if (res.ok) await fetchGoals();
+                if (res.ok) {
+                    await fetchGoals();
+                    toast.success('Meta actualizada');
+                    setIsDialogOpen(false);
+                } else {
+                    const errData = await res.json().catch(() => ({}));
+                    toast.error(errData.error || 'Error al actualizar la meta');
+                }
             } else {
                 const res = await fetch('/api/wishlists', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(formData)
                 });
-                if (res.ok) await fetchGoals();
+                if (res.ok) {
+                    await fetchGoals();
+                    toast.success('Meta creada');
+                    setIsDialogOpen(false);
+                } else {
+                    const errData = await res.json().catch(() => ({}));
+                    toast.error(errData.error || 'Error al crear la meta');
+                }
             }
-            setIsDialogOpen(false);
         } catch (error) {
             console.error(error);
+            toast.error('Error de conexión al guardar la meta');
         } finally {
             setIsSaving(false);
         }
@@ -124,11 +143,17 @@ export default function WishlistsPage() {
             setIsSaving(true);
             try {
                 const res = await fetch(`/api/wishlists/${editingGoal.id}`, { method: 'DELETE' });
-                if (res.ok) await fetchGoals();
+                if (res.ok) {
+                    await fetchGoals();
+                    toast.success('Meta eliminada');
+                } else {
+                    toast.error('No se pudo eliminar la meta');
+                }
                 setIsDeleteDialogOpen(false);
                 setEditingGoal(null);
             } catch (error) {
                 console.error(error);
+                toast.error('Error de conexión al eliminar');
             } finally {
                 setIsSaving(false);
             }
@@ -233,7 +258,7 @@ export default function WishlistsPage() {
                                                     <div onClick={(e) => e.stopPropagation()}>
                                                         <DropdownMenu>
                                                             <DropdownMenuTrigger asChild>
-                                                                <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity -mr-2 -mt-2">
+                                                                <Button variant="ghost" size="icon" className="h-8 w-8 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity -mr-2 -mt-2">
                                                                     <MoreVertical className="h-4 w-4" />
                                                                 </Button>
                                                             </DropdownMenuTrigger>
@@ -329,7 +354,7 @@ export default function WishlistsPage() {
                                             <button
                                                 key={key}
                                                 onClick={() => setFormData({ ...formData, type: key })}
-                                                className={`flex-shrink-0 flex items-center justify-center w-12 h-12 rounded-xl border-2 transition-all ${isSelected ? `border-${cfg.fill.replace('bg-', '')} ${cfg.bg}` : 'border-transparent hover:bg-muted bg-muted/50'}`}
+                                                className={`flex-shrink-0 flex items-center justify-center w-12 h-12 rounded-xl border-2 transition-all ${isSelected ? `${cfg.border} ${cfg.bg}` : 'border-transparent hover:bg-muted bg-muted/50'}`}
                                                 type="button"
                                                 title={cfg.label}
                                             >

@@ -94,6 +94,7 @@ const CURRENCY_MAP = {
     USD: { code: 'USD', symbol: '$', locale: 'en-US' },
     EUR: { code: 'EUR', symbol: '€', locale: 'es-ES' },
     MXN: { code: 'MXN', symbol: '$', locale: 'es-MX' },
+    VES: { code: 'VES', symbol: 'Bs', locale: 'es-VE' },
 };
 
 // ─── Storage Key ────────────────────────────────────────────────

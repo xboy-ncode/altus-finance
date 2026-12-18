@@ -22,9 +22,11 @@ import { Plane, Calendar, MapPin, Wallet, Briefcase, Plus, Check, ChevronRight }
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend } from 'recharts';
 
 import { createSharedGoal } from '@/lib/actions/shared-planner';
+import { useToast } from '@/app/components/ui/toast';
 
 export default function TravelPlannerPage() {
     const { formatCurrency } = useSettings();
+    const { toast } = useToast();
     const { t } = useTranslation();
     const [isLoading, setIsLoading] = useState(true);
     const [trips, setTrips] = useState([]);
@@ -66,8 +68,9 @@ export default function TravelPlannerPage() {
                 await fetchTrips();
                 setNewTrip({ destination: '', dateStr: '', budget: '' });
                 setIsAddOpen(false);
+                toast.success('Viaje creado');
             } else {
-                alert(res.error || 'Error al crear el viaje');
+                toast.error(res.error || 'Error al crear el viaje');
             }
         } catch (error) {
             console.error(error);
@@ -242,8 +245,8 @@ export default function TravelPlannerPage() {
                                 <Input placeholder="Ej: Nueva York" value={newTrip.destination} onChange={e => setNewTrip({...newTrip, destination: e.target.value})} />
                             </div>
                             <div className="space-y-2">
-                                <Label>{t('travel.dates', 'Fechas (Aproximadas)')}</Label>
-                                <Input placeholder="Ej: Octubre 2026" value={newTrip.dateStr} onChange={e => setNewTrip({...newTrip, dateStr: e.target.value})} />
+                                <Label>{t('travel.dates', 'Fecha estimada')}</Label>
+                                <Input type="date" value={newTrip.dateStr} onChange={e => setNewTrip({...newTrip, dateStr: e.target.value})} />
                             </div>
                             <div className="space-y-2">
                                 <Label>{t('travel.budget', 'Presupuesto Total')}</Label>

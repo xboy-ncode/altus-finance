@@ -50,6 +50,7 @@ import {
     AlertTriangle
 } from 'lucide-react';
 import { useSettings } from '@/app/components/contexts/SettingsContext';
+import { useToast } from '@/app/components/ui/toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 
@@ -62,6 +63,7 @@ const ACCOUNT_TYPES = {
 
 export default function AccountsPage() {
     const { formatCurrency } = useSettings();
+    const { toast } = useToast();
     const { t } = useTranslation();
     const [accounts, setAccounts] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -88,12 +90,14 @@ export default function AccountsPage() {
     React.useEffect(() => {
         const fetchData = async () => {
             try {
-                const resAcc = await fetch('/api/accounts');
+                const [resAcc, resRates] = await Promise.all([
+                    fetch('/api/accounts'),
+                    fetch('/api/rates'),
+                ]);
                 if (resAcc.ok) {
                     const dataAcc = await resAcc.json();
                     setAccounts(dataAcc);
                 }
-                const resRates = await fetch('/api/rates');
                 if (resRates.ok) {
                     const dataRates = await resRates.json();
                     setRates(dataRates);
@@ -139,7 +143,10 @@ export default function AccountsPage() {
     };
 
     const handleSave = async () => {
-        if (!formData.name) return;
+        if (!formData.name) {
+            toast.error('Ingresa un nombre para la cuenta');
+            return;
+        }
         setIsSaving(true);
         try {
             const method = editingAccount ? 'PUT' : 'POST';
@@ -154,11 +161,14 @@ export default function AccountsPage() {
             if (res.ok) {
                 await fetchAccounts();
                 setIsDialogOpen(false);
+                toast.success(editingAccount ? 'Cuenta actualizada' : 'Cuenta creada');
             } else {
-                console.error("Failed to save account");
+                const errData = await res.json().catch(() => ({}));
+                toast.error(errData.error || 'No se pudo guardar la cuenta');
             }
         } catch (error) {
             console.error("Error saving account:", error);
+            toast.error('Error de conexión al guardar la cuenta');
         } finally {
             setIsSaving(false);
         }
@@ -173,9 +183,13 @@ export default function AccountsPage() {
                     await fetchAccounts();
                     setIsDeleteDialogOpen(false);
                     setEditingAccount(null);
+                    toast.success('Cuenta eliminada');
+                } else {
+                    toast.error('No se pudo eliminar la cuenta');
                 }
             } catch (error) {
                 console.error("Error deleting account:", error);
+                toast.error('Error de conexión al eliminar la cuenta');
             } finally {
                 setIsSaving(false);
             }
@@ -276,7 +290,7 @@ export default function AccountsPage() {
                                     <CardContent className="p-5 relative">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity absolute right-4 top-4">
+                                                <Button variant="ghost" size="icon" className="h-8 w-8 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity absolute right-4 top-4">
                                                     <MoreVertical className="h-4 w-4" />
                                                 </Button>
                                             </DropdownMenuTrigger>

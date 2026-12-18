@@ -20,40 +20,53 @@ import {
 } from "@/app/components/ui/chart"
 
 interface ExpenseData {
-  category: string
-  amount: number
+  name?: string
+  value?: number
+  category?: string
+  amount?: number
 }
 
-export function ExpenseByCategoryChart({ data = [] }: { data: ExpenseData[] }) {
+export function ExpenseByCategoryChart({ data = [] }: { data?: ExpenseData[] }) {
   // 1. Procesamos los datos y la configuración
   const { chartConfig, processedData } = React.useMemo(() => {
     const config: ChartConfig = {
       amount: { label: "Gasto" }
     }
-    
-    const processed = data.map((item, index) => {
-      // Creamos una clave única para la configuración basada en el nombre de la categoría
-      const categoryName = item.category || "Uncategorized"
-      const configKey = categoryName.toLowerCase().replace(/\s+/g, "_")
-      
-      // Asignamos colores rotativos de shadcn (chart-1 al chart-5)
+
+    const validItems = (data || [])
+      .map((item) => ({
+        categoryName: item.name || item.category || "Sin categoría",
+        amount: Number(item.value ?? item.amount ?? 0),
+      }))
+      .filter((item) => item.amount > 0)
+
+    const processed = validItems.map((item, index) => {
+      const configKey = item.categoryName.toLowerCase().replace(/\s+/g, "_")
       const colorIndex = (index % 5) + 1
-      
+
       config[configKey] = {
-        label: categoryName, // Este es el nombre que saldrá en la leyenda
+        label: item.categoryName,
         color: `var(--chart-${colorIndex})`,
       }
 
       return {
-        categoryName: categoryName, // Guardamos el nombre original
+        categoryName: item.categoryName,
         amount: item.amount,
-        fill: `var(--chart-${colorIndex})`, // Usamos directamente la variable de color
-        configKey: configKey // Referencia para la leyenda
+        fill: `var(--chart-${colorIndex})`,
+        configKey,
       }
     })
 
     return { chartConfig: config, processedData: processed }
   }, [data])
+
+  if (processedData.length === 0) {
+    return (
+      <div className="h-full min-h-[260px] flex items-center justify-center text-sm text-muted-foreground text-center px-4">
+        No hay gastos registrados en este período.
+      </div>
+    )
+  }
 
   return (
     <ChartContainer

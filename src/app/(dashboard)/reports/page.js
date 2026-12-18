@@ -23,6 +23,7 @@ import {
     Activity,
 } from 'lucide-react';
 import { useSettings } from '@/app/components/contexts/SettingsContext';
+import { useToast } from '@/app/components/ui/toast';
 import PageLoader from '@/app/components/ui/page-loader';
 import {
     LineChart,
@@ -44,7 +45,9 @@ import { useTranslation } from 'react-i18next';
 
 export default function ReportsPage() {
     const { t } = useTranslation();
+    const { toast } = useToast();
     const [transactions, setTransactions] = useState([]);
+    const [rates, setRates] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [timeFrame, setTimeFrame] = useState('month');
     const [activeTab, setActiveTab] = useState('overview');
@@ -69,53 +72,118 @@ export default function ReportsPage() {
     ];
 
     useEffect(() => {
-        const fetchTransactions = async () => {
+        const fetchReportData = async () => {
             try {
-                const res = await fetch('/api/transactions');
-                if (!res.ok) throw new Error('Failed to fetch transactions');
-                const data = await res.json();
-                setTransactions(data);
+                const [txRes, ratesRes] = await Promise.all([
+                    fetch('/api/transactions'),
+                    fetch('/api/rates'),
+                ]);
+                if (!txRes.ok) throw new Error('Failed to fetch transactions');
+                const txData = await txRes.json();
+                setTransactions(txData);
+                if (ratesRes.ok) {
+                    const ratesData = await ratesRes.json();
+                    setRates(ratesData);
+                }
             } catch (error) {
-                console.error('Error cargando transacciones:', error);
+                console.error('Error cargando reportes:', error);
+                toast.error('Error al cargar los datos de reportes');
             } finally {
                 setIsLoading(false);
             }
         };
-        fetchTransactions();
-    }, []);
+        fetchReportData();
+    }, [toast]);
 
     // Process data
-    const { categoryData, monthlyData, balanceData, topExpenses, summary } = useMemo(() => {
-        if (!transactions.length) return { categoryData: [], monthlyData: [], balanceData: [], topExpenses: [], summary: { incomes: 0, expenses: 0, balance: 0, transactionCount: 0 } };
+    const {
+        filteredTransactions,
+        categoryData,
+        monthlyData,
+        balanceData,
+        topExpenses,
+        summary,
+        hasVesTransactions,
+        appliedVesRate,
+    } = useMemo(() => {
+        const vesRate = rates?.binance || rates?.bcv || null;
+        const now = new Date();
+        let startDate;
+        if (timeFrame === 'week') {
+            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+        } else if (timeFrame === 'quarter') {
+            const quarterStartMonth = Math.floor(now.getMonth() / 3) * 3;
+            startDate = new Date(now.getFullYear(), quarterStartMonth, 1);
+        } else if (timeFrame === 'year') {
+            startDate = new Date(now.getFullYear(), 0, 1);
+        } else {
+            startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        }
+
+        const inPeriod = transactions.filter((tx) => {
+            const txDate = new Date(tx.date);
+            return !isNaN(txDate.getTime()) && txDate >= startDate && txDate <= now;
+        });
+
+        const nonTransfers = inPeriod.filter((tx) => tx.type !== 'Transferencia');
+        const vesUsed = nonTransfers.some((tx) => tx.currency === 'VES');
+
+        const toUSD = (amount, currency) => {
+            const num = Number(amount) || 0;
+            if (currency === 'VES' && vesRate) {
+                return num / vesRate;
+            }
+            return num;
+        };
+
+        if (!nonTransfers.length) {
+            return {
+                filteredTransactions: nonTransfers,
+                categoryData: [],
+                monthlyData: [],
+                balanceData: [],
+                topExpenses: [],
+                summary: { incomes: 0, expenses: 0, balance: 0, transactionCount: 0 },
+                hasVesTransactions: false,
+                appliedVesRate: vesRate,
+            };
+        }
 
         // Category data
         const categoryMap = {};
-        transactions.filter(tx => tx.type === 'Gasto').forEach(tx => {
-            categoryMap[tx.category] = (categoryMap[tx.category] || 0) + Math.abs(tx.amount);
+        nonTransfers.filter(tx => tx.type === 'Gasto').forEach(tx => {
+            const amt = Math.abs(toUSD(tx.amount, tx.currency));
+            categoryMap[tx.category] = (categoryMap[tx.category] || 0) + amt;
         });
         const catData = Object.entries(categoryMap)
             .map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
             .sort((a, b) => b.value - a.value);
 
-        // Monthly data
+        // Time grouped data (chronological)
+        const sorted = [...nonTransfers].sort((a, b) => new Date(a.date) - new Date(b.date));
         const timeMap = {};
-        transactions.forEach(tx => {
+        sorted.forEach(tx => {
             const d = new Date(tx.date);
-            const key = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const key = timeFrame === 'year'
+                ? d.toLocaleString('es', { month: 'short' })
+                : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
             if (!timeMap[key]) timeMap[key] = { name: key, ingresos: 0, gastos: 0 };
-            if (tx.type === 'Ingreso') timeMap[key].ingresos += tx.amount;
-            else if (tx.type === 'Gasto') timeMap[key].gastos += Math.abs(tx.amount);
+            const amt = toUSD(tx.amount, tx.currency);
+            if (tx.type === 'Ingreso') timeMap[key].ingresos += amt;
+            else if (tx.type === 'Gasto') timeMap[key].gastos += Math.abs(amt);
         });
         const mData = Object.values(timeMap).map(item => ({
             ...item,
+            ingresos: Math.round(item.ingresos * 100) / 100,
+            gastos: Math.round(item.gastos * 100) / 100,
             balance: Math.round((item.ingresos - item.gastos) * 100) / 100,
         }));
 
         // Balance data
-        const sorted = [...transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
         let bal = 0;
         const bData = sorted.map(tx => {
-            const amt = tx.type === 'Ingreso' ? tx.amount : -Math.abs(tx.amount);
+            const rawUsd = toUSD(tx.amount, tx.currency);
+            const amt = tx.type === 'Ingreso' ? Math.abs(rawUsd) : -Math.abs(rawUsd);
             bal += amt;
             const d = new Date(tx.date);
             return {
@@ -124,17 +192,19 @@ export default function ReportsPage() {
             };
         });
 
-        // Top expenses
-        const tExpenses = transactions
+        // Top expenses (normalized for ranking, keeping original currency/amount for display or normalized)
+        const tExpenses = nonTransfers
             .filter(tx => tx.type === 'Gasto')
-            .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+            .map(tx => ({ ...tx, normalizedAmount: Math.abs(toUSD(tx.amount, tx.currency)) }))
+            .sort((a, b) => b.normalizedAmount - a.normalizedAmount)
             .slice(0, 8);
 
         // Summary
-        const incomes = transactions.filter(tx => tx.type === 'Ingreso').reduce((s, tx) => s + tx.amount, 0);
-        const expenses = transactions.filter(tx => tx.type === 'Gasto').reduce((s, tx) => s + Math.abs(tx.amount), 0);
+        const incomes = nonTransfers.filter(tx => tx.type === 'Ingreso').reduce((s, tx) => s + Math.abs(toUSD(tx.amount, tx.currency)), 0);
+        const expenses = nonTransfers.filter(tx => tx.type === 'Gasto').reduce((s, tx) => s + Math.abs(toUSD(tx.amount, tx.currency)), 0);
 
         return {
+            filteredTransactions: nonTransfers,
             categoryData: catData,
             monthlyData: mData,
             balanceData: bData,
@@ -143,10 +213,48 @@ export default function ReportsPage() {
                 incomes: Math.round(incomes * 100) / 100,
                 expenses: Math.round(expenses * 100) / 100,
                 balance: Math.round((incomes - expenses) * 100) / 100,
-                transactionCount: transactions.length,
+                transactionCount: nonTransfers.length,
             },
+            hasVesTransactions: vesUsed,
+            appliedVesRate: vesRate,
         };
-    }, [transactions, timeFrame]);
+    }, [transactions, timeFrame, rates]);
+
+    const handleExportCSV = () => {
+        if (!filteredTransactions.length) {
+            toast.info('No hay transacciones en este período para exportar.');
+            return;
+        }
+        const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+        const headers = ['Fecha', 'Descripción', 'Categoría', 'Tipo', 'Cuenta', 'Moneda', 'Monto', 'Monto_USD_Aprox'];
+        const rows = filteredTransactions.map((tx) => {
+            const rawAmount = Number(tx.amount) || 0;
+            const usdApprox = tx.currency === 'VES' && appliedVesRate
+                ? (rawAmount / appliedVesRate).toFixed(2)
+                : rawAmount.toFixed(2);
+            return [
+                escapeCsv(formatDate(tx.date)),
+                escapeCsv(tx.description),
+                escapeCsv(tx.category),
+                escapeCsv(tx.type),
+                escapeCsv(tx.account),
+                escapeCsv(tx.currency || 'USD'),
+                rawAmount.toFixed(2),
+                usdApprox,
+            ].join(',');
+        });
+        const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `altus-reporte-${timeFrame}-${new Date().toISOString().slice(0, 10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        toast.success('Reporte CSV exportado');
+    };
 
     return (
         <PageLoader loading={isLoading} message={t('reports.loading')}>
@@ -159,7 +267,14 @@ export default function ReportsPage() {
                         </div>
                         <div>
                             <h1 className="text-3xl font-bold tracking-tight">{t('reports.title')}</h1>
-                            <p className="text-sm text-muted-foreground">{transactions.length} {t('reports.analyzed')}</p>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                <p className="text-sm text-muted-foreground">{summary.transactionCount} {t('reports.analyzed')}</p>
+                                {hasVesTransactions && appliedVesRate && (
+                                    <Badge variant="outline" className="text-[10px] font-normal">
+                                        VES normalizado a USD (tasa {appliedVesRate.toFixed(2)})
+                                    </Badge>
+                                )}
+                            </div>
                         </div>
                     </div>
 
@@ -174,7 +289,7 @@ export default function ReportsPage() {
                                 ))}
                             </SelectContent>
                         </Select>
-                        <Button variant="outline" size="icon">
+                        <Button variant="outline" size="icon" onClick={handleExportCSV} title="Exportar CSV">
                             <Download className="h-4 w-4" />
                         </Button>
                     </div>
@@ -342,7 +457,7 @@ export default function ReportsPage() {
                                                         </div>
                                                     </div>
                                                     <span className="text-sm font-semibold text-rose-600 dark:text-rose-400 flex-shrink-0 ml-3">
-                                                        -{formatCurrency(Math.abs(tx.amount))}
+                                                        -{formatCurrency(tx.normalizedAmount ?? Math.abs(tx.amount))}
                                                     </span>
                                                 </div>
                                             ))}

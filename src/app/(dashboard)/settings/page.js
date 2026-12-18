@@ -40,6 +40,9 @@ import {
     Palette,
     Settings,
     Globe,
+    User,
+    Loader2,
+    LayoutGrid,
 } from 'lucide-react';
 import {
     DropdownMenu,
@@ -49,9 +52,17 @@ import {
 } from "@/app/components/ui/dropdown-menu";
 import { useTheme } from 'next-themes';
 import { useSettings, THEME_PRESETS } from '@/app/components/contexts/SettingsContext';
+import { useToast } from '@/app/components/ui/toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import PageLoader from '@/app/components/ui/page-loader';
+import { getProfile, updateProfile } from '@/lib/actions/profile';
+import {
+    listCategories,
+    createCategory,
+    updateCategory,
+    deleteCategory,
+} from '@/lib/actions/categories';
 
 // ─── Icon Map ──────────────────────────────────────
 const ICON_MAP = {
@@ -71,12 +82,21 @@ const ICON_MAP = {
     'ellipsis': { icon: MoreHorizontal, label: 'Otros' },
     'shopping': { icon: ShoppingBag, label: 'Compras' },
     'play-circle': { icon: Star, label: 'Entretenimiento' },
+    'LayoutGrid': { icon: LayoutGrid, label: 'General' },
+    'Coffee': { icon: Coffee, label: 'Café / Comida' },
+    'Car': { icon: Car, label: 'Transporte' },
+    'Home': { icon: Home, label: 'Vivienda' },
+    'Pill': { icon: Pill, label: 'Salud' },
+    'DollarSign': { icon: DollarSign, label: 'Salario' },
 };
 
 function getCategoryIcon(iconName) {
-    const entry = ICON_MAP[iconName];
+    if (!iconName) return Tag;
+    const entry = ICON_MAP[iconName] || ICON_MAP[iconName.toLowerCase()];
     return entry ? entry.icon : Tag;
 }
+
+const VALID_TABS = ['general', 'profile', 'themes', 'categories'];
 
 export default function SettingsPage() {
     const { theme, setTheme } = useTheme();
@@ -84,36 +104,68 @@ export default function SettingsPage() {
         settings,
         updateSetting,
         lastSaved,
-        CURRENCY_MAP,
     } = useSettings();
+    const { toast } = useToast();
     const { t } = useTranslation();
 
     const [activeTab, setActiveTab] = useState('general');
     const [showSavedIndicator, setShowSavedIndicator] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [mounted, setMounted] = useState(false);
+
+    // Profile state
+    const [profileForm, setProfileForm] = useState({
+        fullName: '',
+        email: '',
+        avatarUrl: '',
+    });
+    const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+    // Categories state
+    const [categories, setCategories] = useState([]);
+    const [newCategory, setNewCategory] = useState({
+        name: '',
+        type: 'expense',
+        color: '#10b981',
+        icon: 'tag',
+    });
+    const [editingCategory, setEditingCategory] = useState(null);
+    const [isSavingCategory, setIsSavingCategory] = useState(false);
 
     useEffect(() => {
         setMounted(true);
-    }, []);
+        const params = new URLSearchParams(window.location.search);
+        const tabParam = params.get('tab');
+        if (tabParam && VALID_TABS.includes(tabParam)) {
+            setActiveTab(tabParam);
+        }
 
-    // Categories state
-    const [categories, setCategories] = useState([
-        { id: 1, name: 'Alimentación', color: '#00C49F', icon: 'shopping-cart', isDefault: true },
-        { id: 2, name: 'Transporte', color: '#0088FE', icon: 'car', isDefault: true },
-        { id: 3, name: 'Entretenimiento', color: '#FFBB28', icon: 'play-circle', isDefault: true },
-        { id: 4, name: 'Servicios', color: '#FF8042', icon: 'bulb', isDefault: true },
-        { id: 5, name: 'Compras', color: '#A28BFC', icon: 'shopping', isDefault: true },
-        { id: 6, name: 'Salud', color: '#FF6B6B', icon: 'medicine-box', isDefault: true },
-        { id: 7, name: 'Educación', color: '#4ECDC4', icon: 'book', isDefault: true },
-        { id: 8, name: 'Vivienda', color: '#C7F464', icon: 'home', isDefault: true },
-        { id: 9, name: 'Otros', color: '#81B29A', icon: 'ellipsis', isDefault: true },
-    ]);
-    const [newCategory, setNewCategory] = useState({ name: '', color: '#1890ff', icon: 'tag' });
-    const [editingCategory, setEditingCategory] = useState(null);
+        const loadSettingsData = async () => {
+            try {
+                const [prof, cats] = await Promise.all([
+                    getProfile().catch(() => null),
+                    listCategories().catch(() => []),
+                ]);
+                if (prof) {
+                    setProfileForm({
+                        fullName: prof.fullName || '',
+                        email: prof.email || '',
+                        avatarUrl: prof.avatarUrl || '',
+                    });
+                }
+                setCategories(cats || []);
+            } catch (error) {
+                console.error('Error loading settings data:', error);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+        loadSettingsData();
+    }, []);
 
     const currencies = [
         { code: 'USD', symbol: '$', name: 'Dólar estadounidense' },
+        { code: 'VES', symbol: 'Bs', name: 'Bolívar venezolano' },
         { code: 'EUR', symbol: '€', name: 'Euro' },
         { code: 'MXN', symbol: '$', name: 'Peso mexicano' },
     ];
@@ -137,26 +189,121 @@ export default function SettingsPage() {
         }
     }, [lastSaved]);
 
-    const handleAddCategory = () => {
-        if (!newCategory.name.trim()) return;
-        setCategories([...categories, { id: Date.now(), ...newCategory, isDefault: false }]);
-        setNewCategory({ name: '', color: '#1890ff', icon: 'tag' });
+    const handleCurrencyChange = async (newCurrency) => {
+        updateSetting('currency', newCurrency);
+        try {
+            await updateProfile({ currency: newCurrency });
+        } catch (error) {
+            console.error('Error syncing currency to profile:', error);
+        }
     };
 
-    const handleDeleteCategory = (categoryId) => {
-        if (categories.find(c => c.id === categoryId)?.isDefault) return;
-        setCategories(categories.filter(c => c.id !== categoryId));
+    const handleSaveProfile = async (e) => {
+        e.preventDefault();
+        if (!profileForm.fullName.trim()) {
+            toast.error('El nombre completo es obligatorio');
+            return;
+        }
+        setIsSavingProfile(true);
+        try {
+            const res = await updateProfile({
+                fullName: profileForm.fullName.trim(),
+                avatarUrl: profileForm.avatarUrl.trim() || null,
+            });
+            if (res?.success) {
+                toast.success('Perfil actualizado');
+            } else {
+                toast.error(res?.error || 'No se pudo actualizar el perfil');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Error al actualizar el perfil');
+        } finally {
+            setIsSavingProfile(false);
+        }
     };
-const handleUpdateCategory = () => {
-    if (!editingCategory || !editingCategory.name.trim()) return;
-    setCategories(categories.map(c => (c.id === editingCategory.id ? editingCategory : c)));
-    setEditingCategory(null);
-};
+
+    const handleAddCategory = async () => {
+        if (!newCategory.name.trim()) {
+            toast.error('Ingresa un nombre para la categoría');
+            return;
+        }
+        setIsSavingCategory(true);
+        try {
+            const res = await createCategory({
+                name: newCategory.name.trim(),
+                type: newCategory.type,
+                color: newCategory.color,
+                icon: newCategory.icon,
+            });
+            if (res.success && res.category) {
+                setCategories((prev) => [...prev, res.category]);
+                setNewCategory({ name: '', type: 'expense', color: '#10b981', icon: 'tag' });
+                toast.success('Categoría creada');
+            } else {
+                toast.error(res.error || 'No se pudo crear la categoría');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Error al crear la categoría');
+        } finally {
+            setIsSavingCategory(false);
+        }
+    };
+
+    const handleDeleteCategory = async (categoryId) => {
+        setIsSavingCategory(true);
+        try {
+            const res = await deleteCategory(categoryId);
+            if (res.success) {
+                setCategories((prev) => prev.filter((c) => c.id !== categoryId));
+                toast.success('Categoría eliminada');
+            } else {
+                toast.error(res.error || 'No se pudo eliminar la categoría');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Error al eliminar la categoría');
+        } finally {
+            setIsSavingCategory(false);
+        }
+    };
+
+    const handleUpdateCategory = async () => {
+        if (!editingCategory || !editingCategory.name.trim()) {
+            toast.error('El nombre de la categoría es obligatorio');
+            return;
+        }
+        setIsSavingCategory(true);
+        try {
+            const res = await updateCategory(editingCategory.id, {
+                name: editingCategory.name.trim(),
+                type: editingCategory.type || 'expense',
+                color: editingCategory.color || '#10b981',
+                icon: editingCategory.icon || 'tag',
+            });
+            if (res.success && res.category) {
+                setCategories((prev) =>
+                    prev.map((c) => (c.id === editingCategory.id ? res.category : c))
+                );
+                setEditingCategory(null);
+                toast.success('Categoría actualizada');
+            } else {
+                toast.error(res.error || 'No se pudo actualizar la categoría');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Error al actualizar la categoría');
+        } finally {
+            setIsSavingCategory(false);
+        }
+    };
 
 if (!mounted) return null;
 
     const tabs = [
         { id: 'general', label: t('settings.tabGeneral'), icon: Settings },
+        { id: 'profile', label: 'Perfil', icon: User },
         { id: 'themes', label: t('settings.tabThemes'), icon: Palette },
         { id: 'categories', label: t('settings.tabCategories'), icon: Tag },
     ];
@@ -235,7 +382,7 @@ if (!mounted) return null;
                                         <DollarSign className="h-4 w-4 text-muted-foreground" />
                                         {t('settings.currency')}
                                     </Label>
-                                    <Select value={settings.currency} onValueChange={v => updateSetting('currency', v)}>
+                                    <Select value={settings.currency} onValueChange={handleCurrencyChange}>
                                         <SelectTrigger><SelectValue /></SelectTrigger>
                                         <SelectContent>
                                             {currencies.map(c => (
@@ -288,6 +435,56 @@ if (!mounted) return null;
                                     />
                                 </div>
                             </div>
+                        )}
+
+                        {/* ─── Profile Tab ──────────────────────────── */}
+                        {activeTab === 'profile' && (
+                            <form onSubmit={handleSaveProfile} className="max-w-xl space-y-6">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-16 h-16 rounded-2xl bg-primary/10 overflow-hidden flex items-center justify-center border border-border">
+                                        {profileForm.avatarUrl ? (
+                                            <img src={profileForm.avatarUrl} alt={profileForm.fullName || 'Avatar'} className="w-full h-full object-cover" />
+                                        ) : (
+                                            <User className="h-8 w-8 text-primary" />
+                                        )}
+                                    </div>
+                                    <div>
+                                        <h3 className="text-lg font-semibold">Mi Perfil</h3>
+                                        <p className="text-sm text-muted-foreground">Información asociada a tu cuenta de Altus Finance.</p>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor="profile-email">Correo electrónico</Label>
+                                    <Input id="profile-email" value={profileForm.email} disabled className="bg-muted/50" />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor="profile-name">Nombre completo</Label>
+                                    <Input
+                                        id="profile-name"
+                                        value={profileForm.fullName}
+                                        onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                                        placeholder="Tu nombre"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor="profile-avatar">URL de Avatar (Opcional)</Label>
+                                    <Input
+                                        id="profile-avatar"
+                                        value={profileForm.avatarUrl}
+                                        onChange={(e) => setProfileForm({ ...profileForm, avatarUrl: e.target.value })}
+                                        placeholder="https://..."
+                                    />
+                                </div>
+
+                                <Button type="submit" disabled={isSavingProfile} className="gap-2">
+                                    {isSavingProfile && <Loader2 className="h-4 w-4 animate-spin" />}
+                                    Guardar Perfil
+                                </Button>
+                            </form>
                         )}
 
                         {/* ─── Themes Tab (Presets) ─────────────────── */}
@@ -364,7 +561,22 @@ if (!mounted) return null;
                                                 value={newCategory.name}
                                                 onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
                                                 placeholder="Ej: Mascota"
+                                                disabled={isSavingCategory}
                                             />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label>Tipo</Label>
+                                            <Select
+                                                value={newCategory.type}
+                                                onValueChange={(v) => setNewCategory({ ...newCategory, type: v })}
+                                                disabled={isSavingCategory}
+                                            >
+                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="expense">Gasto</SelectItem>
+                                                    <SelectItem value="income">Ingreso</SelectItem>
+                                                </SelectContent>
+                                            </Select>
                                         </div>
                                         <div className="space-y-2">
                                             <Label>{t('settings.color')}</Label>
@@ -373,6 +585,7 @@ if (!mounted) return null;
                                                 value={newCategory.color}
                                                 onChange={(e) => setNewCategory({ ...newCategory, color: e.target.value })}
                                                 className="w-full h-10 rounded-md border p-1 cursor-pointer"
+                                                disabled={isSavingCategory}
                                             />
                                         </div>
                                         <div className="space-y-2">
@@ -408,8 +621,8 @@ if (!mounted) return null;
                                                 </SelectContent>
                                             </Select>
                                         </div>
-                                        <Button onClick={handleAddCategory} className="w-full gap-2">
-                                            <Plus className="h-4 w-4" />
+                                        <Button onClick={handleAddCategory} className="w-full gap-2" disabled={isSavingCategory}>
+                                            {isSavingCategory ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                                             {t('settings.addCategory')}
                                         </Button>
                                     </CardContent>
@@ -421,19 +634,24 @@ if (!mounted) return null;
                                     <div className="grid gap-2 max-h-[500px] overflow-y-auto pr-2">
                                         {categories.map(cat => {
                                             const CatIcon = getCategoryIcon(cat.icon);
+                                            const isGlobal = cat.userId === null || cat.userId === undefined;
+                                            const catColor = cat.color || '#10b981';
                                             return (
                                                 <div key={cat.id} className="flex items-center justify-between p-3 border rounded-lg bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow">
                                                     <div className="flex items-center gap-3">
                                                         <div
                                                             className="w-9 h-9 rounded-lg flex items-center justify-center"
-                                                            style={{ backgroundColor: cat.color + '20' }}
+                                                            style={{ backgroundColor: catColor + '20' }}
                                                         >
-                                                            <CatIcon className="h-4 w-4" style={{ color: cat.color }} />
+                                                            <CatIcon className="h-4 w-4" style={{ color: catColor }} />
                                                         </div>
                                                         <div>
                                                             <div className="font-medium flex items-center gap-2 text-sm">
                                                                 {cat.name}
-                                                                {cat.isDefault && <Badge variant="secondary" className="text-[10px]">Auto</Badge>}
+                                                                <Badge variant="outline" className="text-[10px]">
+                                                                    {cat.type === 'income' ? 'Ingreso' : 'Gasto'}
+                                                                </Badge>
+                                                                {isGlobal && <Badge variant="secondary" className="text-[10px]">Global</Badge>}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -443,7 +661,7 @@ if (!mounted) return null;
                                                             size="icon"
                                                             className="h-8 w-8"
                                                             onClick={() => setEditingCategory({ ...cat })}
-                                                            disabled={editingCategory !== null}
+                                                            disabled={editingCategory !== null || isGlobal || isSavingCategory}
                                                         >
                                                             <Edit className="h-4 w-4" />
                                                         </Button>
@@ -452,7 +670,7 @@ if (!mounted) return null;
                                                             size="icon"
                                                             className="h-8 w-8 text-destructive hover:text-destructive"
                                                             onClick={() => handleDeleteCategory(cat.id)}
-                                                            disabled={cat.isDefault}
+                                                            disabled={isGlobal || isSavingCategory}
                                                         >
                                                             <Trash2 className="h-4 w-4" />
                                                         </Button>
@@ -476,12 +694,25 @@ if (!mounted) return null;
                                                         <Input
                                                             value={editingCategory.name}
                                                             onChange={e => setEditingCategory({ ...editingCategory, name: e.target.value })}
+                                                            disabled={isSavingCategory}
                                                         />
+                                                        <Select
+                                                            value={editingCategory.type || 'expense'}
+                                                            onValueChange={v => setEditingCategory({ ...editingCategory, type: v })}
+                                                            disabled={isSavingCategory}
+                                                        >
+                                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="expense">Gasto</SelectItem>
+                                                                <SelectItem value="income">Ingreso</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
                                                         <input
                                                             type="color"
-                                                            value={editingCategory.color}
+                                                            value={editingCategory.color || '#10b981'}
                                                             onChange={e => setEditingCategory({ ...editingCategory, color: e.target.value })}
                                                             className="w-full h-8 rounded border p-1"
+                                                            disabled={isSavingCategory}
                                                         />
                                                         <Select value={editingCategory.icon} onValueChange={v => setEditingCategory({ ...editingCategory, icon: v })}>
                                                             <SelectTrigger>
@@ -514,8 +745,8 @@ if (!mounted) return null;
                                                             </SelectContent>
                                                         </Select>
                                                         <div className="flex gap-2">
-                                                            <Button variant="outline" className="flex-1" onClick={() => setEditingCategory(null)}>{t('common.cancel')}</Button>
-                                                            <Button className="flex-1" onClick={handleUpdateCategory}>{t('common.save')}</Button>
+                                                            <Button variant="outline" className="flex-1" onClick={() => setEditingCategory(null)} disabled={isSavingCategory}>{t('common.cancel')}</Button>
+                                                            <Button className="flex-1" onClick={handleUpdateCategory} disabled={isSavingCategory}>{t('common.save')}</Button>
                                                         </div>
                                                     </CardContent>
                                                 </Card>

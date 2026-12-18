@@ -113,7 +113,7 @@ export default function DashboardPage() {
                     </Card>
                     <Card className="xl:col-span-2 shadow-sm min-w-0">
                         <CardHeader><CardTitle>{t('dashboard.upcomingBillsTitle')}</CardTitle></CardHeader>
-                        <CardContent className="h-96 overflow-y-auto"><UpcomingBills bills={dashboardData?.upcomingBills} /></CardContent>
+                        <CardContent className="h-96 overflow-y-auto"><UpcomingBills bills={dashboardData?.upcomingBills} onBillsChange={() => fetchData(true)} /></CardContent>
                     </Card>
                 </div>
 
