@@ -63,6 +63,8 @@ import {
     updateCategory,
     deleteCategory,
 } from '@/lib/actions/categories';
+import { getBillingSummary, submitRegionalPaymentRequest } from '@/lib/actions/billing';
+import { Progress } from '@/app/components/ui/progress';
 
 // ─── Icon Map ──────────────────────────────────────
 const ICON_MAP = {
@@ -96,7 +98,7 @@ function getCategoryIcon(iconName) {
     return entry ? entry.icon : Tag;
 }
 
-const VALID_TABS = ['general', 'profile', 'themes', 'categories'];
+const VALID_TABS = ['general', 'profile', 'billing', 'themes', 'categories'];
 
 export default function SettingsPage() {
     const { theme, setTheme } = useTheme();
@@ -132,6 +134,15 @@ export default function SettingsPage() {
     const [editingCategory, setEditingCategory] = useState(null);
     const [isSavingCategory, setIsSavingCategory] = useState(false);
 
+    // Billing state
+    const [billing, setBilling] = useState(null);
+    const [billingCycle, setBillingCycle] = useState('monthly');
+    const [paymentMethod, setPaymentMethod] = useState('pago_movil');
+    const [referenceCode, setReferenceCode] = useState('');
+    const [payerInfo, setPayerInfo] = useState('');
+    const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+    const [isLaunchingStripe, setIsLaunchingStripe] = useState(false);
+
     useEffect(() => {
         setMounted(true);
         const params = new URLSearchParams(window.location.search);
@@ -139,12 +150,16 @@ export default function SettingsPage() {
         if (tabParam && VALID_TABS.includes(tabParam)) {
             setActiveTab(tabParam);
         }
+        if (params.get('checkout') === 'success') {
+            toast.success('¡Suscripción procesada! Tu plan se actualizará en segundos.');
+        }
 
         const loadSettingsData = async () => {
             try {
-                const [prof, cats] = await Promise.all([
+                const [prof, cats, billingData] = await Promise.all([
                     getProfile().catch(() => null),
                     listCategories().catch(() => []),
+                    getBillingSummary().catch(() => null),
                 ]);
                 if (prof) {
                     setProfileForm({
@@ -154,6 +169,7 @@ export default function SettingsPage() {
                     });
                 }
                 setCategories(cats || []);
+                setBilling(billingData);
             } catch (error) {
                 console.error('Error loading settings data:', error);
             } finally {
@@ -299,11 +315,78 @@ export default function SettingsPage() {
         }
     };
 
+    const handleStripeCheckout = async (cycle = 'monthly') => {
+        setIsLaunchingStripe(true);
+        try {
+            const res = await fetch('/api/billing/checkout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cycle }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.url) {
+                window.location.href = data.url;
+            } else {
+                toast.error(data.error || 'No se pudo iniciar Stripe Checkout');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Error de conexión con Stripe');
+        } finally {
+            setIsLaunchingStripe(false);
+        }
+    };
+
+    const handleStripePortal = async () => {
+        setIsLaunchingStripe(true);
+        try {
+            const res = await fetch('/api/billing/portal', { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.url) {
+                window.location.href = data.url;
+            } else {
+                toast.error(data.error || 'No se pudo abrir el portal de Stripe');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Error de conexión con Stripe');
+        } finally {
+            setIsLaunchingStripe(false);
+        }
+    };
+
+    const handleSubmitPaymentRequest = async (e) => {
+        e.preventDefault();
+        if (!referenceCode.trim() || !payerInfo.trim()) {
+            toast.error('Completa la referencia y tus datos de pago.');
+            return;
+        }
+        setIsSubmittingPayment(true);
+        const res = await submitRegionalPaymentRequest({
+            method: paymentMethod,
+            billingCycle,
+            referenceCode: referenceCode.trim(),
+            payerInfo: payerInfo.trim(),
+        });
+        setIsSubmittingPayment(false);
+
+        if (res.success) {
+            toast.success('Pago reportado. Lo revisaremos para activar tu plan Pro.');
+            setReferenceCode('');
+            setPayerInfo('');
+            const updated = await getBillingSummary().catch(() => null);
+            if (updated) setBilling(updated);
+        } else {
+            toast.error(res.error || 'No se pudo reportar el pago');
+        }
+    };
+
 if (!mounted) return null;
 
     const tabs = [
         { id: 'general', label: t('settings.tabGeneral'), icon: Settings },
         { id: 'profile', label: 'Perfil', icon: User },
+        { id: 'billing', label: 'Facturación', icon: CreditCard },
         { id: 'themes', label: t('settings.tabThemes'), icon: Palette },
         { id: 'categories', label: t('settings.tabCategories'), icon: Tag },
     ];
@@ -486,6 +569,196 @@ if (!mounted) return null;
                                 </Button>
                             </form>
                         )}
+
+                        {/* ─── Billing Tab ──────────────────────────── */}
+                        {activeTab === 'billing' && (() => {
+                            const ent = billing?.entitlements;
+                            const aiUsage = ent?.aiUsage || { used: 0, limit: 0, remaining: 0 };
+                            const aiPct = aiUsage.limit > 0 ? Math.min(100, (aiUsage.used / aiUsage.limit) * 100) : 0;
+                            const veAmountUsd = billingCycle === 'yearly' ? 29.9 : 2.99;
+                            const veRate = billing?.rates?.bcv || billing?.rates?.binance || null;
+                            const veAmountBs = veRate ? (veAmountUsd * veRate).toFixed(2) : null;
+                            const binancePayId = process.env.NEXT_PUBLIC_BINANCE_PAY_ID;
+                            const pagoMovilInfo = process.env.NEXT_PUBLIC_PAGO_MOVIL_INFO;
+
+                            return (
+                                <div className="space-y-6">
+                                    {/* Plan Actual */}
+                                    <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent shadow-none">
+                                        <CardContent className="p-6 space-y-4">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                                <div>
+                                                    <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Plan actual</p>
+                                                    <div className="flex items-center gap-2 mt-1">
+                                                        <h3 className="text-2xl font-bold">{ent?.label || 'Free'}</h3>
+                                                        <Badge variant={ent?.isPro ? 'default' : 'secondary'}>
+                                                            {ent?.isPro ? 'Activo' : 'Básico'}
+                                                        </Badge>
+                                                    </div>
+                                                    {ent?.subscription?.currentPeriodEnd && (
+                                                        <p className="text-xs text-muted-foreground mt-1">
+                                                            Vigente hasta: {new Date(ent.subscription.currentPeriodEnd).toLocaleDateString()}
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                <div className="flex flex-wrap gap-2">
+                                                    {ent?.subscription?.providerCustomerId ? (
+                                                        <Button variant="outline" onClick={handleStripePortal} disabled={isLaunchingStripe}>
+                                                            {isLaunchingStripe && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                                            Gestionar en Stripe
+                                                        </Button>
+                                                    ) : (
+                                                        <>
+                                                            <Button onClick={() => handleStripeCheckout('monthly')} disabled={isLaunchingStripe || !billing?.stripeConfigured}>
+                                                                {isLaunchingStripe && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                                                {billing?.stripeConfigured ? 'Pagar con Tarjeta ($5.99/mes)' : 'Stripe (Pendiente configurar)'}
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {ent?.isPro && (
+                                                <div className="pt-3 border-t border-border/50 space-y-2">
+                                                    <div className="flex justify-between text-xs">
+                                                        <span className="text-muted-foreground">Uso mensual de Asistente IA</span>
+                                                        <span className="font-mono font-medium">{aiUsage.used} / {aiUsage.limit} consultas</span>
+                                                    </div>
+                                                    <Progress value={aiPct} className="h-2" />
+                                                </div>
+                                            )}
+                                        </CardContent>
+                                    </Card>
+
+                                    {/* Pago Regional Venezuela PPP */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                        <Card className="border shadow-none">
+                                            <CardHeader>
+                                                <CardTitle className="text-base">Pago Regional Venezuela (PPP)</CardTitle>
+                                            </CardHeader>
+                                            <CardContent className="space-y-4">
+                                                <p className="text-xs text-muted-foreground leading-relaxed">
+                                                    Reporta tu pago por <strong>Pago Móvil</strong> o <strong>Binance Pay</strong> para activar o renovar Altus Pro a tarifa local ({billingCycle === 'yearly' ? '$29.90/año' : '$2.99/mes'}).
+                                                </p>
+
+                                                <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-1.5">
+                                                    <p><strong>Binance Pay ID:</strong> {binancePayId || 'Pendiente de configurar (contactar soporte)'}</p>
+                                                    <p><strong>Pago Móvil:</strong> {pagoMovilInfo || 'Pendiente de configurar (contactar soporte)'}</p>
+                                                    {paymentMethod === 'pago_movil' && veAmountBs && (
+                                                        <p className="text-primary font-semibold pt-1">
+                                                            Monto estimado en Bs: Bs {veAmountBs} (tasa {veRate.toFixed(2)})
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                <form onSubmit={handleSubmitPaymentRequest} className="space-y-3">
+                                                    <div className="grid grid-cols-2 gap-3">
+                                                        <div className="space-y-1.5">
+                                                            <Label>Método</Label>
+                                                            <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                                                <SelectContent>
+                                                                    <SelectItem value="pago_movil">Pago Móvil</SelectItem>
+                                                                    <SelectItem value="binance_pay">Binance Pay</SelectItem>
+                                                                </SelectContent>
+                                                            </Select>
+                                                        </div>
+                                                        <div className="space-y-1.5">
+                                                            <Label>Ciclo</Label>
+                                                            <Select value={billingCycle} onValueChange={setBillingCycle}>
+                                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                                                <SelectContent>
+                                                                    <SelectItem value="monthly">Mensual ($2.99)</SelectItem>
+                                                                    <SelectItem value="yearly">Anual ($29.90)</SelectItem>
+                                                                </SelectContent>
+                                                            </Select>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="space-y-1.5">
+                                                        <Label htmlFor="pay-ref">Número de Referencia / Order ID</Label>
+                                                        <Input
+                                                            id="pay-ref"
+                                                            value={referenceCode}
+                                                            onChange={(e) => setReferenceCode(e.target.value)}
+                                                            placeholder="Ej: 12345678"
+                                                            required
+                                                            disabled={isSubmittingPayment}
+                                                        />
+                                                    </div>
+
+                                                    <div className="space-y-1.5">
+                                                        <Label htmlFor="pay-info">Banco / Teléfono / Correo Binance</Label>
+                                                        <Input
+                                                            id="pay-info"
+                                                            value={payerInfo}
+                                                            onChange={(e) => setPayerInfo(e.target.value)}
+                                                            placeholder="Ej: BDV 0414-0000000 / correo"
+                                                            required
+                                                            disabled={isSubmittingPayment}
+                                                        />
+                                                    </div>
+
+                                                    <Button type="submit" className="w-full" disabled={isSubmittingPayment}>
+                                                        {isSubmittingPayment && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                                        Reportar Pago
+                                                    </Button>
+                                                </form>
+                                            </CardContent>
+                                        </Card>
+
+                                        {/* Historial de Reportes */}
+                                        <Card className="border shadow-none">
+                                            <CardHeader>
+                                                <CardTitle className="text-base">Historial de Reportes de Pago</CardTitle>
+                                            </CardHeader>
+                                            <CardContent>
+                                                {!billing?.paymentRequests?.length ? (
+                                                    <p className="text-sm text-muted-foreground text-center py-8">
+                                                        No tienes reportes de pago registrados.
+                                                    </p>
+                                                ) : (
+                                                    <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                                                        {billing.paymentRequests.map((req) => (
+                                                            <div key={req.id} className="p-3 rounded-lg border bg-card flex items-start justify-between gap-2 text-sm">
+                                                                <div className="space-y-0.5 min-w-0">
+                                                                    <p className="font-semibold truncate">
+                                                                        {req.method === 'binance_pay' ? 'Binance Pay' : 'Pago Móvil'} • ${Number(req.amountUsd).toFixed(2)}
+                                                                    </p>
+                                                                    <p className="text-xs text-muted-foreground truncate">
+                                                                        Ref: {req.referenceCode} ({req.billingCycle === 'yearly' ? 'Anual' : 'Mensual'})
+                                                                    </p>
+                                                                    <p className="text-xs text-muted-foreground">
+                                                                        {new Date(req.createdAt).toLocaleDateString()}
+                                                                    </p>
+                                                                </div>
+                                                                <Badge
+                                                                    variant={
+                                                                        req.status === 'approved'
+                                                                            ? 'default'
+                                                                            : req.status === 'rejected'
+                                                                            ? 'destructive'
+                                                                            : 'secondary'
+                                                                    }
+                                                                    className="text-[10px] shrink-0"
+                                                                >
+                                                                    {req.status === 'approved'
+                                                                        ? 'Aprobado'
+                                                                        : req.status === 'rejected'
+                                                                        ? 'Rechazado'
+                                                                        : 'Pendiente'}
+                                                                </Badge>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </CardContent>
+                                        </Card>
+                                    </div>
+                                </div>
+                            );
+                        })()}
 
                         {/* ─── Themes Tab (Presets) ─────────────────── */}
                         {activeTab === 'themes' && (

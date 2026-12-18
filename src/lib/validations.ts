@@ -141,3 +141,24 @@ export const budgetUpsertSchema = z.object({
   alertThreshold: z.coerce.number().int().min(50).max(100).default(80),
 })
 
+export const assistantMessageSchema = z.object({
+  message: z.string().trim().min(1, 'Escribe una pregunta').max(1500),
+  history: z
+    .array(
+      z.object({
+        sender: z.enum(['user', 'ai']),
+        text: z.string().max(3000),
+      })
+    )
+    .max(10)
+    .optional()
+    .default([]),
+})
+
+export const paymentRequestCreateSchema = z.object({
+  method: z.enum(['pago_movil', 'binance_pay']),
+  billingCycle: z.enum(['monthly', 'yearly']).default('monthly'),
+  referenceCode: z.string().trim().min(4, 'Ingresa el número de referencia').max(80),
+  payerInfo: z.string().trim().min(3, 'Ingresa tus datos de pago').max(160),
+})
+

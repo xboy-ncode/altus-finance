@@ -1,9 +1,10 @@
 import { createClient } from '@/lib/supabase/server'
 import { db } from '@/db'
 import { accounts } from '@/db/schema'
-import { eq, desc, and } from 'drizzle-orm'
+import { eq, desc, and, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { accountCreateSchema, accountUpdateSchema, uuidSchema } from '@/lib/validations'
+import { getUserEntitlements } from '@/lib/entitlements'
 
 export async function GET() {
   const supabase = await createClient()
@@ -45,6 +46,24 @@ export async function POST(request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   try {
+    const entitlements = await getUserEntitlements(user.id)
+    if (!entitlements.isPro) {
+      const [{ count }] = await db
+        .select({ count: sql`count(*)::int` })
+        .from(accounts)
+        .where(eq(accounts.userId, user.id))
+
+      if (Number(count) >= entitlements.limits.maxAccounts) {
+        return NextResponse.json(
+          {
+            error: `El plan Free permite hasta ${entitlements.limits.maxAccounts} cuentas. Actualiza a Altus Pro para crear cuentas ilimitadas.`,
+            upgradeRequired: true,
+          },
+          { status: 403 }
+        )
+      }
+    }
+
     const body = await request.json()
     const parsed = accountCreateSchema.safeParse(body)
     if (!parsed.success) {

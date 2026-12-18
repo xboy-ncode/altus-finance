@@ -81,11 +81,48 @@ export const subscriptions = pgTable('subscriptions', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
   status: text('status').notNull(), // 'active', 'canceled', 'past_due', etc.
+  plan: text('plan').default('free').notNull(), // 'free' | 'pro' | 'pro_beta'
+  provider: text('provider').default('manual').notNull(), // 'stripe' | 'binance_pay' | 'pago_movil' | 'manual'
+  providerCustomerId: text('provider_customer_id'),
+  providerSubscriptionId: text('provider_subscription_id'),
   priceId: text('price_id'),
   currentPeriodEnd: timestamp('current_period_end'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, (table) => [
   index('subscriptions_user_id_idx').on(table.userId),
+  index('subscriptions_provider_sub_idx').on(table.providerSubscriptionId),
+])
+
+// AI Usage Logs (monthly quota tracking)
+export const aiUsageLogs = pgTable('ai_usage_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
+  model: text('model').notNull(),
+  promptTokens: integer('prompt_tokens').default(0).notNull(),
+  completionTokens: integer('completion_tokens').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('ai_usage_user_created_idx').on(table.userId, table.createdAt),
+])
+
+// Regional Payment Requests (Venezuela PPP: Pago Móvil / Binance Pay)
+export const paymentRequests = pgTable('payment_requests', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
+  method: text('method').notNull(), // 'pago_movil' | 'binance_pay'
+  billingCycle: text('billing_cycle').default('monthly').notNull(), // 'monthly' | 'yearly'
+  amountUsd: decimal('amount_usd', { precision: 10, scale: 2 }).notNull(),
+  amountVes: decimal('amount_ves', { precision: 14, scale: 2 }),
+  referenceCode: text('reference_code').notNull(),
+  payerInfo: text('payer_info'),
+  status: text('status').default('pending').notNull(), // 'pending' | 'approved' | 'rejected'
+  notes: text('notes'),
+  reviewedAt: timestamp('reviewed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('payment_requests_user_created_idx').on(table.userId, table.createdAt),
+  index('payment_requests_status_idx').on(table.status),
 ])
 
 // Feedback Submissions
@@ -123,6 +160,16 @@ export const profilesRelations = relations(profiles, ({ many }) => ({
   bills: many(bills),
   feedbackSubmissions: many(feedbackSubmissions),
   budgets: many(budgets),
+  aiUsageLogs: many(aiUsageLogs),
+  paymentRequests: many(paymentRequests),
+}))
+
+export const aiUsageLogsRelations = relations(aiUsageLogs, ({ one }) => ({
+  user: one(profiles, { fields: [aiUsageLogs.userId], references: [profiles.id] }),
+}))
+
+export const paymentRequestsRelations = relations(paymentRequests, ({ one }) => ({
+  user: one(profiles, { fields: [paymentRequests.userId], references: [profiles.id] }),
 }))
 
 export const feedbackSubmissionsRelations = relations(feedbackSubmissions, ({ one }) => ({

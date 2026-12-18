@@ -134,11 +134,14 @@ export function AppSidebar({ user: userProp, subscription, ...props }) {
     avatar: userProp?.avatarUrl || userProp?.avatar_url || '/icon-512.png',
   }
 
-  const plan = subscription?.status === 'active' && subscription?.priceId === 'pro_beta'
-    ? { label: 'Pro Beta', icon: Zap }
-    : subscription?.status === 'active'
-    ? { label: 'Pro', icon: Crown }
-    : { label: 'Free', icon: GemIcon }
+  const plan =
+    subscription?.status === 'active' &&
+    (subscription?.plan === 'pro_beta' || subscription?.priceId === 'pro_beta')
+      ? { label: 'Pro Beta', icon: Zap }
+      : subscription?.status === 'active' &&
+        (subscription?.plan === 'pro' || Boolean(subscription?.priceId))
+      ? { label: 'Pro', icon: Crown }
+      : { label: 'Free', icon: GemIcon }
 
   const isDark = theme === "dark"
 

@@ -22,6 +22,7 @@ import {
   goalMediaCreateSchema,
   uuidSchema,
 } from '@/lib/validations'
+import { getUserEntitlements } from '@/lib/entitlements'
 
 const nanoid = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 8)
 
@@ -35,6 +36,14 @@ async function getUser() {
 export async function createSharedGoal(data) {
   try {
     const user = await getUser()
+    const entitlements = await getUserEntitlements(user.id)
+    if (!entitlements.limits.sharedPlannerEnabled) {
+      return {
+        success: false,
+        error: 'Shared Planner está disponible en el plan Altus Pro. Actualiza tu plan para crear metas colaborativas.',
+      }
+    }
+
     const parsed = sharedGoalCreateSchema.safeParse({
       ...data,
       description: data?.description || null,
@@ -92,6 +101,14 @@ export async function createSharedGoal(data) {
 export async function joinSharedGoalByCode(code) {
   try {
     const user = await getUser()
+    const entitlements = await getUserEntitlements(user.id)
+    if (!entitlements.limits.sharedPlannerEnabled) {
+      return {
+        success: false,
+        error: 'Shared Planner está disponible en el plan Altus Pro. Actualiza tu plan para unirte a metas colaborativas.',
+      }
+    }
+
     const parsedCode = joinCodeSchema.safeParse(code)
     if (!parsedCode.success) {
       return { success: false, error: parsedCode.error.issues[0]?.message || 'Código inválido.' }

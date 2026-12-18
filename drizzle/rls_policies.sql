@@ -131,6 +131,8 @@ ALTER TABLE public.shared_goal_media ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.travel_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.feedback_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ai_usage_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payment_requests ENABLE ROW LEVEL SECURITY;
 
 -- ============================================================================
 -- 3. Table Policies
@@ -517,4 +519,24 @@ CREATE POLICY "budgets_delete_own"
   ON public.budgets FOR DELETE
   TO authenticated
   USING (user_id = (select auth.uid()));
+
+-- --- ai_usage_logs ---
+DROP POLICY IF EXISTS "ai_usage_select_own" ON public.ai_usage_logs;
+CREATE POLICY "ai_usage_select_own"
+  ON public.ai_usage_logs FOR SELECT
+  TO authenticated
+  USING (user_id = (select auth.uid()));
+
+-- --- payment_requests ---
+DROP POLICY IF EXISTS "payment_requests_select_own" ON public.payment_requests;
+CREATE POLICY "payment_requests_select_own"
+  ON public.payment_requests FOR SELECT
+  TO authenticated
+  USING (user_id = (select auth.uid()));
+
+DROP POLICY IF EXISTS "payment_requests_insert_own" ON public.payment_requests;
+CREATE POLICY "payment_requests_insert_own"
+  ON public.payment_requests FOR INSERT
+  TO authenticated
+  WITH CHECK (user_id = (select auth.uid()) AND status = 'pending');
 

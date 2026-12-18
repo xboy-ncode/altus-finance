@@ -100,7 +100,7 @@ export function NavUser({ user, plan }) {
                 <BadgeCheck />
                 Mi Cuenta
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => router.push('/pricing')}>
+              <DropdownMenuItem onClick={() => router.push('/settings?tab=billing')}>
                 <CreditCard />
                 Facturación
               </DropdownMenuItem>
