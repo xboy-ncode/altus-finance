@@ -4,7 +4,22 @@ import * as schema from './schema'
 
 const connectionString = process.env.DATABASE_URL!
 
-// For edge environments (Vercel Edge Functions, etc.), you might need a different driver
-// but for standard Node.js/Serverless, postgres-js is excellent.
-const client = postgres(connectionString, { prepare: false })
+const globalForDb = globalThis as unknown as {
+  postgresClient?: ReturnType<typeof postgres>
+}
+
+// For Serverless (Vercel + Supabase Supavisor Transaction Pooler), keep max connections low
+const client =
+  globalForDb.postgresClient ??
+  postgres(connectionString, {
+    prepare: false,
+    max: process.env.NODE_ENV === 'production' ? 1 : 5,
+    idle_timeout: 20,
+    connect_timeout: 10,
+  })
+
+if (process.env.NODE_ENV !== 'production') {
+  globalForDb.postgresClient = client
+}
+
 export const db = drizzle(client, { schema })

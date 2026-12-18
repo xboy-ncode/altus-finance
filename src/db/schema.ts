@@ -1,4 +1,4 @@
-import { pgTable, text, uuid, timestamp, decimal, boolean, pgEnum, integer } from 'drizzle-orm/pg-core'
+import { pgTable, text, uuid, timestamp, decimal, boolean, pgEnum, integer, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 
 // Enums
@@ -26,7 +26,9 @@ export const accounts = pgTable('accounts', {
   currency: text('currency').default('USD').notNull(),
   color: text('color').default('#3b82f6').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('accounts_user_id_idx').on(table.userId),
+])
 
 // Categories
 export const categories = pgTable('categories', {
@@ -35,8 +37,11 @@ export const categories = pgTable('categories', {
   name: text('name').notNull(),
   type: transactionTypeEnum('type').notNull(),
   icon: text('icon').notNull(),
+  color: text('color').default('#10b981').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('categories_user_id_idx').on(table.userId),
+])
 
 // Transactions
 export const transactions = pgTable('transactions', {
@@ -50,7 +55,11 @@ export const transactions = pgTable('transactions', {
   merchant: text('merchant'),
   isRecurring: boolean('is_recurring').default(false).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('transactions_user_date_idx').on(table.userId, table.date),
+  index('transactions_account_id_idx').on(table.accountId),
+  index('transactions_category_id_idx').on(table.categoryId),
+])
 
 // Bills
 export const bills = pgTable('bills', {
@@ -63,7 +72,9 @@ export const bills = pgTable('bills', {
   color: text('color').default('bg-primary/10 text-primary').notNull(),
   isPaid: boolean('is_paid').default(false).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('bills_user_due_date_idx').on(table.userId, table.dueDate),
+])
 
 // Subscriptions (for SaaS Tier Control)
 export const subscriptions = pgTable('subscriptions', {
@@ -73,7 +84,36 @@ export const subscriptions = pgTable('subscriptions', {
   priceId: text('price_id'),
   currentPeriodEnd: timestamp('current_period_end'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('subscriptions_user_id_idx').on(table.userId),
+])
+
+// Feedback Submissions
+export const feedbackSubmissions = pgTable('feedback_submissions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
+  type: text('type').default('general').notNull(), // 'feature' | 'bug' | 'general'
+  rating: integer('rating').default(0).notNull(),
+  subject: text('subject').notNull(),
+  message: text('message').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('feedback_user_id_idx').on(table.userId),
+])
+
+// Monthly Budgets
+export const budgets = pgTable('budgets', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
+  categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'cascade' }).notNull(),
+  amount: decimal('amount', { precision: 12, scale: 2 }).notNull(),
+  alertThreshold: integer('alert_threshold').default(80).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('budgets_user_category_uniq').on(table.userId, table.categoryId),
+  index('budgets_user_id_idx').on(table.userId),
+])
 
 // Relations
 export const profilesRelations = relations(profiles, ({ many }) => ({
@@ -81,6 +121,17 @@ export const profilesRelations = relations(profiles, ({ many }) => ({
   transactions: many(transactions),
   categories: many(categories),
   bills: many(bills),
+  feedbackSubmissions: many(feedbackSubmissions),
+  budgets: many(budgets),
+}))
+
+export const feedbackSubmissionsRelations = relations(feedbackSubmissions, ({ one }) => ({
+  user: one(profiles, { fields: [feedbackSubmissions.userId], references: [profiles.id] }),
+}))
+
+export const budgetsRelations = relations(budgets, ({ one }) => ({
+  user: one(profiles, { fields: [budgets.userId], references: [profiles.id] }),
+  category: one(categories, { fields: [budgets.categoryId], references: [categories.id] }),
 }))
 
 export const accountsRelations = relations(accounts, ({ one, many }) => ({
@@ -91,6 +142,7 @@ export const accountsRelations = relations(accounts, ({ one, many }) => ({
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
   user: one(profiles, { fields: [categories.userId], references: [profiles.id] }),
   transactions: many(transactions),
+  budgets: many(budgets),
 }))
 
 export const transactionsRelations = relations(transactions, ({ one }) => ({
@@ -125,7 +177,9 @@ export const sharedGoals = pgTable('shared_goals', {
   isPublic: boolean('is_public').default(false).notNull(), 
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('shared_goals_creator_id_idx').on(table.creatorId),
+])
 
 export const sharedGoalMembers = pgTable('shared_goal_members', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -135,7 +189,10 @@ export const sharedGoalMembers = pgTable('shared_goal_members', {
   status: memberStatusEnum('status').default('pending').notNull(), // Owner acepta
   joinedAt: timestamp('joined_at'),
   invitedAt: timestamp('invited_at').defaultNow().notNull(),
-})
+}, (table) => [
+  uniqueIndex('shared_goal_members_goal_user_uniq').on(table.goalId, table.userId),
+  index('shared_goal_members_user_status_idx').on(table.userId, table.status),
+])
 
 export const sharedGoalContributions = pgTable('shared_goal_contributions', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -145,7 +202,10 @@ export const sharedGoalContributions = pgTable('shared_goal_contributions', {
   note: text('note'),
   date: timestamp('date').defaultNow().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('shared_goal_contributions_goal_created_idx').on(table.goalId, table.createdAt),
+  index('shared_goal_contributions_user_id_idx').on(table.userId),
+])
 
 export const sharedGoalNotes = pgTable('shared_goal_notes', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -155,7 +215,9 @@ export const sharedGoalNotes = pgTable('shared_goal_notes', {
   isPinned: boolean('is_pinned').default(false).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('shared_goal_notes_goal_id_idx').on(table.goalId),
+])
 
 export const sharedGoalMedia = pgTable('shared_goal_media', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -164,7 +226,9 @@ export const sharedGoalMedia = pgTable('shared_goal_media', {
   storageUrl: text('storage_url').notNull(),
   caption: text('caption'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('shared_goal_media_goal_id_idx').on(table.goalId),
+])
 
 export const travelExpenses = pgTable('travel_expenses', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -176,7 +240,9 @@ export const travelExpenses = pgTable('travel_expenses', {
   color: text('color').default('#8884d8').notNull(),
   priority: integer('priority').default(1).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  index('travel_expenses_goal_id_idx').on(table.goalId),
+])
 
 // Shared Planner Relations
 export const sharedGoalsRelations = relations(sharedGoals, ({ one, many }) => ({
