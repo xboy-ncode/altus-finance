@@ -1,8 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
 import { db } from '@/db'
 import { accounts } from '@/db/schema'
-import { eq, desc } from 'drizzle-orm'
+import { eq, desc, and } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
+import { accountCreateSchema, accountUpdateSchema, uuidSchema } from '@/lib/validations'
 
 export async function GET() {
   const supabase = await createClient()
@@ -45,14 +46,23 @@ export async function POST(request) {
 
   try {
     const body = await request.json()
-    const { name, type, balance, currency } = body
+    const parsed = accountCreateSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Datos inválidos' },
+        { status: 400 }
+      )
+    }
+
+    const { name, type, balance, currency, color } = parsed.data
 
     const [newAccount] = await db.insert(accounts).values({
       userId: user.id,
       name,
       type,
-      currency: currency || 'USD',
-      balance: balance?.toString() || '0',
+      currency,
+      balance: balance.toFixed(2),
+      ...(color ? { color } : {}),
     }).returning()
 
     return NextResponse.json(newAccount)
@@ -70,14 +80,30 @@ export async function PUT(request) {
 
   try {
     const body = await request.json()
-    const { id, name, type, balance, currency } = body
-    
-    if (!id) return NextResponse.json({ error: 'Missing account ID' }, { status: 400 })
+    const parsed = accountUpdateSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Datos inválidos' },
+        { status: 400 }
+      )
+    }
+
+    const { id, name, type, balance, currency, color } = parsed.data
 
     const [updatedAccount] = await db.update(accounts)
-      .set({ name, type, currency, balance: balance?.toString(), updatedAt: new Date() })
-      .where(eq(accounts.id, id))
+      .set({
+        name,
+        type,
+        currency,
+        balance: balance.toFixed(2),
+        ...(color ? { color } : {}),
+      })
+      .where(and(eq(accounts.id, id), eq(accounts.userId, user.id)))
       .returning()
+
+    if (!updatedAccount) {
+      return NextResponse.json({ error: 'Account not found' }, { status: 404 })
+    }
 
     return NextResponse.json(updatedAccount)
   } catch (error) {
@@ -95,10 +121,19 @@ export async function DELETE(request) {
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
-    
-    if (!id) return NextResponse.json({ error: 'Missing account ID' }, { status: 400 })
 
-    await db.delete(accounts).where(eq(accounts.id, id))
+    const parsedId = uuidSchema.safeParse(id)
+    if (!parsedId.success) {
+      return NextResponse.json({ error: 'Invalid account ID' }, { status: 400 })
+    }
+
+    const [deleted] = await db.delete(accounts)
+      .where(and(eq(accounts.id, parsedId.data), eq(accounts.userId, user.id)))
+      .returning({ id: accounts.id })
+
+    if (!deleted) {
+      return NextResponse.json({ error: 'Account not found' }, { status: 404 })
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {

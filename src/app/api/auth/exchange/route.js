@@ -9,22 +9,21 @@ import { createClient } from '@/lib/supabase/server'
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-
-  console.log('[API EXCHANGE] code recibido:', code)
+  const next = searchParams.get('next') ?? '/dashboard'
 
   if (!code) {
     return NextResponse.redirect(`${origin}/register?error=no_code`)
   }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.auth.exchangeCodeForSession(code)
-
-  console.log('[API EXCHANGE] error:', error)
-  console.log('[API EXCHANGE] user:', data?.user?.email)
+  const { error } = await supabase.auth.exchangeCodeForSession(code)
 
   if (error) {
+    console.error('[API EXCHANGE] exchangeCodeForSession failed:', error.message)
     return NextResponse.redirect(`${origin}/register?error=${encodeURIComponent(error.message)}`)
   }
 
-  return NextResponse.redirect(`${origin}/dashboard`)
+  const isInternalRedirect = next.startsWith('/') && !next.startsWith('//')
+  const safeNext = isInternalRedirect ? next : '/dashboard'
+  return NextResponse.redirect(`${origin}${safeNext}`)
 }

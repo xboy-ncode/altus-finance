@@ -1,9 +1,12 @@
 import { createClient } from '@/lib/supabase/server';
 import { db } from '@/db';
-import { sharedGoals, sharedGoalContributions } from '@/db/schema';
+import { sharedGoals, sharedGoalContributions, sharedGoalMembers } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
-import { sharedGoalMembers } from '@/db/schema';
 import { NextResponse } from 'next/server';
+import { customAlphabet } from 'nanoid';
+import { wishlistCreateSchema } from '@/lib/validations';
+
+const nanoid = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 8);
 
 export async function GET() {
   const supabase = await createClient();
@@ -58,46 +61,60 @@ export async function POST(request) {
   }
 
   try {
-    const { name, target, current, type } = await request.json();
-
-    const [newGoal] = await db.insert(sharedGoals).values({
-      creatorId: user.id,
-      title: name,
-      targetAmount: target,
-      type: type || 'custom',
-      isPublic: false,
-      inviteCode: Math.random().toString(36).substring(2, 10), // Random invite code for internal usage
-    }).returning();
-
-    // If an initial 'current' amount is provided, add it as a contribution
-    if (current && parseFloat(current) > 0) {
-      await db.insert(sharedGoalContributions).values({
-        goalId: newGoal.id,
-        userId: user.id,
-        amount: current,
-        note: 'Initial contribution',
-      });
-    }
-
-    // Always insert the creator as an owner member
-    await db.insert(sharedGoalMembers).values({
-      goalId: newGoal.id,
-      userId: user.id,
-      role: 'owner',
-      status: 'active',
-      joinedAt: new Date()
+    const body = await request.json();
+    const parsed = wishlistCreateSchema.safeParse({
+      ...body,
+      current: body?.current === '' ? undefined : body?.current,
     });
 
-    return NextResponse.json({ 
-      id: newGoal.id, 
-      name: newGoal.title, 
-      target: parseFloat(newGoal.targetAmount), 
-      current: current ? parseFloat(current) : 0, 
-      type: newGoal.type 
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Datos inválidos' },
+        { status: 400 }
+      );
+    }
+
+    const { name, target, current, type } = parsed.data;
+
+    const newGoal = await db.transaction(async (tx) => {
+      const [createdGoal] = await tx.insert(sharedGoals).values({
+        creatorId: user.id,
+        title: name,
+        targetAmount: target.toFixed(2),
+        type,
+        isPublic: false,
+        inviteCode: nanoid(),
+      }).returning();
+
+      if (current && current > 0) {
+        await tx.insert(sharedGoalContributions).values({
+          goalId: createdGoal.id,
+          userId: user.id,
+          amount: current.toFixed(2),
+          note: 'Initial contribution',
+        });
+      }
+
+      await tx.insert(sharedGoalMembers).values({
+        goalId: createdGoal.id,
+        userId: user.id,
+        role: 'owner',
+        status: 'active',
+        joinedAt: new Date(),
+      });
+
+      return createdGoal;
+    });
+
+    return NextResponse.json({
+      id: newGoal.id,
+      name: newGoal.title,
+      target: parseFloat(newGoal.targetAmount),
+      current: current || 0,
+      type: newGoal.type,
     });
   } catch (error) {
     console.error('Error creating wishlist:', error);
-    require('fs').writeFileSync('/home/dev-joel/Documents/Github/Altus-Finance/wishlist-error.log', error.stack || error.toString());
     return NextResponse.json({ error: 'Failed to create wishlist' }, { status: 500 });
   }
 }

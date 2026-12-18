@@ -24,7 +24,7 @@ export default async function DashboardLayout({ children }) {
     // Solo crear perfil+cuentas si el usuario es nuevo (no tiene perfil aún)
     if (!userProfile) {
       try {
-        const { setupNewUser } = await import('@/app/lib/actions/auth');
+        const { setupNewUser } = await import('@/lib/actions/auth');
         await setupNewUser();
         // Re-fetch después del setup
         const [p2, s2] = await Promise.all([

@@ -1,26 +1,45 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+function isPublicPath(pathname: string) {
+  return (
+    pathname === '/' ||
+    pathname.startsWith('/register') ||
+    pathname.startsWith('/pricing') ||
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/auth/')
+  )
+}
+
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname
+
   try {
     let supabaseResponse = NextResponse.next({
       request,
     })
 
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      console.error("MIDDLEWARE ERROR: Missing Supabase Env Variables")
+      console.error('MIDDLEWARE ERROR: Missing Supabase Env Variables')
+      if (!isPublicPath(pathname)) {
+        const url = request.nextUrl.clone()
+        url.pathname = '/register'
+        url.searchParams.set('error', 'config_error')
+        return NextResponse.redirect(url)
+      }
+      return supabaseResponse
     }
 
     const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
       {
         cookies: {
           getAll() {
             return request.cookies.getAll()
           },
           setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value, options }) => request.cookies.set(name, value))
+            cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
             supabaseResponse = NextResponse.next({
               request,
             })
@@ -36,28 +55,29 @@ export async function updateSession(request: NextRequest) {
       data: { user },
       error: userError,
     } = await supabase.auth.getUser()
-    
+
     if (userError) {
-      console.error("MIDDLEWARE SUPABASE ERROR:", userError)
+      console.error('MIDDLEWARE SUPABASE ERROR:', userError.message)
     }
 
-    if (
-      !user &&
-      !request.nextUrl.pathname.startsWith('/register') &&
-      !request.nextUrl.pathname.startsWith('/pricing') &&
-      !request.nextUrl.pathname.startsWith('/api/') &&
-      !request.nextUrl.pathname.startsWith('/auth/') &&
-      request.nextUrl.pathname !== '/'
-    ) {
+    if (!user && !isPublicPath(pathname)) {
       const url = request.nextUrl.clone()
       url.pathname = '/register'
+      if (pathname !== '/dashboard') {
+        url.searchParams.set('next', pathname + request.nextUrl.search)
+      }
       return NextResponse.redirect(url)
     }
 
     return supabaseResponse
   } catch (error) {
-    console.error("MIDDLEWARE FATAL ERROR:", error)
-    // Devolver next() para que al menos no dé error 500 y podamos ver el log
+    console.error('MIDDLEWARE FATAL ERROR:', error)
+    if (!isPublicPath(pathname)) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/register'
+      url.searchParams.set('error', 'auth_error')
+      return NextResponse.redirect(url)
+    }
     return NextResponse.next({ request })
   }
 }

@@ -3,6 +3,7 @@ import { db } from '@/db';
 import { sharedGoals, sharedGoalContributions } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { wishlistUpdateSchema, uuidSchema } from '@/lib/validations';
 
 export async function PUT(request, { params }) {
   const supabase = await createClient();
@@ -13,40 +14,62 @@ export async function PUT(request, { params }) {
   }
 
   const { id } = await params;
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) {
+    return NextResponse.json({ error: 'Invalid goal ID' }, { status: 400 });
+  }
 
   try {
-    const { name, target, current, type } = await request.json();
+    const body = await request.json();
+    const parsed = wishlistUpdateSchema.safeParse({
+      ...body,
+      current: body?.current === '' ? undefined : body?.current,
+    });
 
-    // Verify ownership
-    const [goal] = await db.select().from(sharedGoals)
-      .where(and(eq(sharedGoals.id, id), eq(sharedGoals.creatorId, user.id)));
-
-    if (!goal) {
-      return NextResponse.json({ error: 'Goal not found' }, { status: 404 });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Datos inválidos' },
+        { status: 400 }
+      );
     }
 
-    // Update goal details
-    await db.update(sharedGoals).set({
-      title: name,
-      targetAmount: target,
-      type: type,
-      updatedAt: new Date(),
-    }).where(eq(sharedGoals.id, id));
+    const { name, target, current, type } = parsed.data;
 
-    // To update 'current', we'll just clear old contributions by this user for this goal 
-    // and insert a single consolidated contribution with the new amount.
-    if (current !== undefined) {
-      await db.delete(sharedGoalContributions)
-        .where(and(eq(sharedGoalContributions.goalId, id), eq(sharedGoalContributions.userId, user.id)));
-        
-      if (parseFloat(current) > 0) {
-        await db.insert(sharedGoalContributions).values({
-          goalId: id,
-          userId: user.id,
-          amount: current,
-          note: 'Updated contribution',
-        });
+    const updated = await db.transaction(async (tx) => {
+      const [goal] = await tx.select({ id: sharedGoals.id })
+        .from(sharedGoals)
+        .where(and(eq(sharedGoals.id, parsedId.data), eq(sharedGoals.creatorId, user.id)));
+
+      if (!goal) {
+        return null;
       }
+
+      await tx.update(sharedGoals).set({
+        title: name,
+        targetAmount: target.toFixed(2),
+        ...(type ? { type } : {}),
+        updatedAt: new Date(),
+      }).where(and(eq(sharedGoals.id, parsedId.data), eq(sharedGoals.creatorId, user.id)));
+
+      if (current !== undefined) {
+        await tx.delete(sharedGoalContributions)
+          .where(and(eq(sharedGoalContributions.goalId, parsedId.data), eq(sharedGoalContributions.userId, user.id)));
+
+        if (current > 0) {
+          await tx.insert(sharedGoalContributions).values({
+            goalId: parsedId.data,
+            userId: user.id,
+            amount: current.toFixed(2),
+            note: 'Updated contribution',
+          });
+        }
+      }
+
+      return goal;
+    });
+
+    if (!updated) {
+      return NextResponse.json({ error: 'Goal not found' }, { status: 404 });
     }
 
     return NextResponse.json({ success: true });
@@ -65,25 +88,15 @@ export async function DELETE(request, { params }) {
   }
 
   const { id } = await params;
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) {
+    return NextResponse.json({ error: 'Invalid goal ID' }, { status: 400 });
+  }
 
   try {
-    // Manually delete dependent records to avoid foreign key constraint errors
-    await db.delete(sharedGoalContributions).where(eq(sharedGoalContributions.goalId, id));
-    
-    // Si tienes otras tablas que dependen de sharedGoals, elimínalas aquí:
-    try {
-      const { sharedGoalMembers, sharedGoalNotes, sharedGoalMedia, travelExpenses } = await import('@/db/schema');
-      if (sharedGoalMembers) await db.delete(sharedGoalMembers).where(eq(sharedGoalMembers.goalId, id));
-      if (sharedGoalNotes) await db.delete(sharedGoalNotes).where(eq(sharedGoalNotes.goalId, id));
-      if (sharedGoalMedia) await db.delete(sharedGoalMedia).where(eq(sharedGoalMedia.goalId, id));
-      if (travelExpenses) await db.delete(travelExpenses).where(eq(travelExpenses.goalId, id));
-    } catch (e) {
-      console.warn("Could not delete some related tables:", e);
-    }
-
     const [deleted] = await db.delete(sharedGoals)
-      .where(and(eq(sharedGoals.id, id), eq(sharedGoals.creatorId, user.id)))
-      .returning();
+      .where(and(eq(sharedGoals.id, parsedId.data), eq(sharedGoals.creatorId, user.id)))
+      .returning({ id: sharedGoals.id });
 
     if (!deleted) {
       return NextResponse.json({ error: 'Goal not found or unauthorized' }, { status: 404 });
