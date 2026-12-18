@@ -1,6 +1,13 @@
 import { db } from '@/db'
-import { sharedGoals, sharedGoalMembers, sharedGoalContributions, travelExpenses, accounts } from '@/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
+import {
+  sharedGoals,
+  sharedGoalContributions,
+  sharedGoalNotes,
+  sharedGoalMedia,
+  travelExpenses,
+  accounts,
+} from '@/db/schema'
+import { eq, desc } from 'drizzle-orm'
 import { createClient } from '@/lib/supabase/server'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -9,18 +16,21 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/app
 import { Badge } from '@/app/components/ui/badge'
 import { Progress } from '@/app/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs'
-import { CopyIcon, Users, Settings, Plus, Check, Banknote, Hourglass } from 'lucide-react'
-import { acceptMember } from '@/lib/actions/shared-planner'
+import { Users, Banknote, Hourglass } from 'lucide-react'
 import { AcceptMemberButton } from './AcceptMemberButton'
+import { RejectMemberButton, RemoveMemberButton, LeaveGoalButton } from './MemberActions'
 import { ContributeModal } from './ContributeModal'
 import { SettingsButton } from './SettingsButton'
+import { CopyInviteButton } from './CopyInviteButton'
+import { NotesSection } from './NotesSection'
+import { MediaGallery } from './MediaGallery'
 import { BreadcrumbOverride } from '@/app/components/common/BreadcrumbOverride'
 import TravelExpensesList from '@/app/(dashboard)/travel/[id]/TravelExpensesList'
 
 export default async function SharedGoalDetailsPage({ params, searchParams }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  if (!user) redirect('/register')
 
   const { id } = await params
   const resolvedSearchParams = await searchParams
@@ -43,6 +53,18 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
       },
       travelExpenses: {
         orderBy: [desc(travelExpenses.createdAt)]
+      },
+      notes: {
+        with: {
+          user: true
+        },
+        orderBy: [desc(sharedGoalNotes.isPinned), desc(sharedGoalNotes.createdAt)]
+      },
+      media: {
+        with: {
+          uploader: true
+        },
+        orderBy: [desc(sharedGoalMedia.createdAt)]
       }
     }
   })
@@ -76,6 +98,32 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
   const remaining = totalAmount - totalSpent
   // Obtener cuentas del usuario para el modal de contribución
   const userAccounts = await db.select().from(accounts).where(eq(accounts.userId, user.id))
+
+  // Generar Signed URLs en lote para la galería
+  const storagePaths = (goal.media || [])
+    .map(m => m.storageUrl)
+    .filter(url => url && !url.startsWith('http'))
+
+  const signedUrlMap = new Map()
+  if (storagePaths.length > 0) {
+    const { data: signedData } = await supabase.storage
+      .from('shared-goal-media')
+      .createSignedUrls(storagePaths, 3600)
+    if (Array.isArray(signedData)) {
+      signedData.forEach(entry => {
+        if (entry?.path && entry?.signedUrl) {
+          signedUrlMap.set(entry.path, entry.signedUrl)
+        }
+      })
+    }
+  }
+
+  const mediaWithUrls = (goal.media || []).map(item => ({
+    ...item,
+    signedUrl: item.storageUrl?.startsWith('http')
+      ? item.storageUrl
+      : (signedUrlMap.get(item.storageUrl) || null),
+  }))
 
   if (isPending) {
     return (
@@ -127,13 +175,8 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
           {goal.description && <p className="text-muted-foreground mt-2">{goal.description}</p>}
         </div>
         
-        <div className="flex gap-2">
-           {isOwner && (
-             <div className="bg-muted px-4 py-2 rounded-md flex items-center gap-2 border border-border/50">
-               <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Código de Invitación</span>
-               <span className="font-mono font-bold tracking-widest">{goal.inviteCode}</span>
-             </div>
-           )}
+        <div className="flex flex-wrap gap-2 items-center">
+           {isOwner && <CopyInviteButton inviteCode={goal.inviteCode} />}
            {isOwner && (
              <SettingsButton 
                goalId={goal.id} 
@@ -172,16 +215,26 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
             <TabsList className="w-full justify-start border-b rounded-none h-auto bg-transparent p-0">
               <TabsTrigger value="feed" className="rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary px-6 py-3">Aportes y Notas</TabsTrigger>
               <TabsTrigger value="expenses" className="rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary px-6 py-3">Gastos</TabsTrigger>
-              {goal.isPublic && (
-                <TabsTrigger value="members" className="rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary px-6 py-3">Miembros ({activeMembers.length})</TabsTrigger>
-              )}
+              <TabsTrigger value="members" className="rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary px-6 py-3 gap-2">
+                Miembros ({activeMembers.length})
+                {isOwner && pendingMembers.length > 0 && (
+                  <Badge variant="destructive" className="h-5 px-1.5 text-[10px]">
+                    {pendingMembers.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
               <TabsTrigger value="media" className="rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary px-6 py-3">Galería</TabsTrigger>
             </TabsList>
             
-            <TabsContent value="feed" className="pt-6">
-               <div className="flex justify-between items-center mb-6">
+            <TabsContent value="feed" className="pt-6 space-y-6">
+               <div className="flex justify-between items-center">
                  <h3 className="font-semibold text-lg">Actividad Reciente</h3>
-                 <Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Nuevo Aporte</Button>
+                 <ContributeModal 
+                   goalId={goal.id} 
+                   currency={goal.currency} 
+                   accounts={userAccounts}
+                   compact
+                 />
                </div>
                
                <div className="space-y-4">
@@ -205,6 +258,13 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
                    ))
                  )}
                </div>
+
+               <NotesSection
+                 goalId={goal.id}
+                 notes={goal.notes || []}
+                 currentUserId={user.id}
+                 isOwner={isOwner}
+               />
             </TabsContent>
 
             <TabsContent value="expenses" className="pt-6">
@@ -257,7 +317,10 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
                              <p className="text-xs text-muted-foreground">Solicitado el {new Date(pm.invitedAt).toLocaleDateString()}</p>
                            </div>
                          </div>
-                         <AcceptMemberButton goalId={goal.id} userId={pm.userId} />
+                         <div className="flex items-center gap-2 shrink-0">
+                           <AcceptMemberButton goalId={goal.id} userId={pm.userId} />
+                           <RejectMemberButton goalId={goal.id} userId={pm.userId} />
+                         </div>
                        </div>
                      ))}
                    </div>
@@ -265,7 +328,10 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
                )}
 
                <div>
-                 <h3 className="font-semibold text-lg mb-4">Miembros Activos</h3>
+                 <div className="flex items-center justify-between mb-4">
+                   <h3 className="font-semibold text-lg">Miembros Activos</h3>
+                   {!isCreator && <LeaveGoalButton goalId={goal.id} />}
+                 </div>
                  <div className="grid gap-3">
                    {activeMembers.map(m => (
                      <div key={m.id} className="flex items-center justify-between p-3 rounded-lg border bg-card">
@@ -278,15 +344,29 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
                            <p className="text-xs text-muted-foreground capitalize">{m.role}</p>
                          </div>
                        </div>
-                       {m.role === 'owner' && <Badge>Creador</Badge>}
+                       <div className="flex items-center gap-2">
+                         {m.role === 'owner' && <Badge>Creador</Badge>}
+                         {isOwner && m.userId !== goal.creatorId && m.userId !== user.id && (
+                           <RemoveMemberButton
+                             goalId={goal.id}
+                             userId={m.userId}
+                             memberName={m.user.fullName || m.user.email}
+                           />
+                         )}
+                       </div>
                      </div>
                    ))}
                  </div>
                </div>
             </TabsContent>
 
-            <TabsContent value="media" className="pt-6 text-center py-12">
-               <p className="text-muted-foreground">Galería de fotos próximamente.</p>
+            <TabsContent value="media" className="pt-6">
+              <MediaGallery
+                goalId={goal.id}
+                mediaItems={mediaWithUrls}
+                currentUserId={user.id}
+                isOwner={isOwner}
+              />
             </TabsContent>
           </Tabs>
         </div>

@@ -21,9 +21,11 @@ import {
   SelectValue,
 } from '@/app/components/ui/select'
 import { addContribution } from '@/lib/actions/shared-planner'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
+import { useToast } from '@/app/components/ui/toast'
 
-export function ContributeModal({ goalId, currency, accounts = [] }) {
+export function ContributeModal({ goalId, currency, accounts = [], compact = false }) {
+  const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -88,9 +90,11 @@ export function ContributeModal({ goalId, currency, accounts = [] }) {
     if (res.success) {
       setOpen(false)
       setAmount('')
+      toast.success('Aporte registrado exitosamente')
       router.refresh()
     } else {
       setError(res.error)
+      toast.error(res.error || 'Error al registrar el aporte.')
     }
     setLoading(false)
   }
@@ -98,9 +102,15 @@ export function ContributeModal({ goalId, currency, accounts = [] }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="secondary" className="w-full py-6 text-lg shadow-xl" size="lg">
-          Hacer un Aporte
-        </Button>
+        {compact ? (
+          <Button size="sm" className="gap-1">
+            <Plus className="h-4 w-4" /> Nuevo Aporte
+          </Button>
+        ) : (
+          <Button variant="secondary" className="w-full py-6 text-lg shadow-xl" size="lg">
+            Hacer un Aporte
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>

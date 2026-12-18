@@ -26,10 +26,12 @@
     "dashboard": "Dashboard",
     "transactions": "Transactions",
     "reports": "Reports",
+    "budgets": "Budgets",
     "accounts": "Accounts",
     "settings": "Settings",
     "wishlists": "Wishlists",
     "travel": "Travel Planner",
+    "shared-planner": "Shared Planner",
     "assistant": "AI Assistant",
     "navMain": "Main",
     "features": "Features",
@@ -240,16 +242,20 @@
     "faqTitle": "Frequently Asked Questions",
     "faqs": [
       {
-        "q": "How do I connect my bank account?",
-        "a": "Go to the Accounts section and click on \"Add Account\". Follow the instructions to sync your bank securely."
+        "q": "How do multi-currency accounts (USD, VES, and USDT) work?",
+        "a": "In the Accounts section you can create wallets in USD or Bolivares (VES). Altus automatically calculates your consolidated balance using official (BCV) and market reference (Binance P2P) exchange rates."
       },
       {
-        "q": "Is my data secure?",
-        "a": "Yes, we use bank-level encryption (AES-256) to ensure your financial information is always protected."
+        "q": "How is my financial data protected?",
+        "a": "Your session is managed by Supabase Auth, and every database table enforces strict per-user isolation via Row Level Security (RLS) over encrypted connections."
       },
       {
-        "q": "Can I export my reports?",
-        "a": "Absolutely. You can export your data in CSV, PDF, and Excel formats from the Reports module."
+        "q": "Can I export my reports and use monthly budgets?",
+        "a": "Yes. In Reports you can filter by time period and export your transactions to an Excel-compatible CSV file. In Budgets you can set monthly spending limits per category with early alerts."
+      },
+      {
+        "q": "How do I invite friends to a goal in Shared Planner?",
+        "a": "Open any goal in Shared Planner, copy the invite code or direct link from the header, and share it. Once your friend joins, you can accept or decline their request from the Members tab."
       }
     ],
     "contactUs": "Contact Us",

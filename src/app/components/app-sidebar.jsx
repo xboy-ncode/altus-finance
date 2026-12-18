@@ -7,6 +7,7 @@ import {
   ClipboardPenIcon,
   Command,
   Crown,
+  Gauge,
   GemIcon,
   Home,
   LandmarkIcon,
@@ -63,6 +64,11 @@ const data = {
       title: "Reportes",
       url: "/reports",
       icon: ClipboardPenIcon,
+    },
+    {
+      title: "Presupuestos",
+      url: "/budgets",
+      icon: Gauge,
     },
     {
       title: "Cuentas",

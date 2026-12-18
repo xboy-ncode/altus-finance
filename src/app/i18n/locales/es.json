@@ -26,6 +26,7 @@
     "dashboard": "Dashboard",
     "transactions": "Transacciones",
     "reports": "Reportes",
+    "budgets": "Presupuestos",
     "accounts": "Cuentas",
     "settings": "Configuración",
     "wishlists": "Metas Financieras",
@@ -241,16 +242,20 @@
     "faqTitle": "Preguntas Frecuentes",
     "faqs": [
       {
-        "q": "¿Cómo conecto mi cuenta bancaria?",
-        "a": "Ve a la sección de Cuentas y haz clic en \"Añadir Cuenta\". Sigue las instrucciones para sincronizar tu banco de forma segura."
+        "q": "¿Cómo funcionan las cuentas multimoneda (USD, VES y USDT)?",
+        "a": "En la sección Cuentas puedes crear carteras en USD o Bolívares (VES). Altus calcula automáticamente tu balance consolidado usando las tasas de cambio oficiales (BCV) y de referencia (Binance P2P)."
       },
       {
-        "q": "¿Mis datos están seguros?",
-        "a": "Sí, utilizamos cifrado de nivel bancario (AES-256) para asegurar que tu información financiera esté siempre protegida."
+        "q": "¿Cómo están protegidos mis datos financieros?",
+        "a": "Tu sesión se gestiona mediante Supabase Auth y cada tabla de la base de datos cuenta con aislamiento estricto por usuario mediante Row Level Security (RLS) y conexiones cifradas."
       },
       {
-        "q": "¿Puedo exportar mis reportes?",
-        "a": "Absolutamente. Puedes exportar tus datos en formatos CSV, PDF y Excel desde el módulo de Reportes."
+        "q": "¿Puedo exportar mis reportes y usar presupuestos mensuales?",
+        "a": "Sí. En Reportes puedes filtrar por período y exportar tus movimientos a CSV compatible con Excel. Además, en Presupuestos puedes fijar límites por categoría con alertas tempranas."
+      },
+      {
+        "q": "¿Cómo invito amigos a una meta en Shared Planner?",
+        "a": "Abre cualquier plan en Shared Planner, copia el código o enlace directo desde la cabecera y compártelo. Cuando tu amigo ingrese el código, podrás aceptar o rechazar su solicitud desde la pestaña Miembros."
       }
     ],
     "contactUs": "Contáctanos",
