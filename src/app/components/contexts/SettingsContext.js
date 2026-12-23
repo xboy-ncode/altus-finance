@@ -7,9 +7,10 @@ export const THEME_PRESETS = {
     emerald: {
         name: 'Emerald',
         label: 'Esmeralda',
-        primary: 'oklch(0.648 0.2 131.684)',
+        primary: 'oklch(0.47 0.145 138)',
+        primaryDark: 'oklch(0.648 0.2 131.684)',
         ring: 'oklch(0.841 0.238 128.85)',
-        sidebarPrimary: 'oklch(0.648 0.2 131.684)',
+        sidebarPrimary: 'oklch(0.47 0.145 138)',
         sidebarPrimaryDark: 'oklch(0.768 0.233 130.85)',
         chart1: 'oklch(0.871 0.15 154.449)',
         chart2: 'oklch(0.723 0.219 149.579)',
@@ -130,20 +131,13 @@ export function SettingsProvider({ children }) {
         if (!preset) return;
 
         const root = document.documentElement;
-        root.style.setProperty('--primary', preset.primary);
+        const isDark = root.classList.contains('dark');
+        root.style.setProperty('--primary', isDark ? (preset.primaryDark || preset.primary) : preset.primary);
         root.style.setProperty('--ring', preset.ring);
-        root.style.setProperty('--sidebar-primary', preset.sidebarPrimary);
+        root.style.setProperty('--sidebar-primary', isDark ? preset.sidebarPrimaryDark : preset.sidebarPrimary);
         root.style.setProperty('--chart-1', preset.chart1);
         root.style.setProperty('--chart-2', preset.chart2);
         root.style.setProperty('--chart-3', preset.chart3);
-
-        // Also update dark mode variant for sidebar
-        // (dark sidebar primary is handled via the dark class & CSS variables,
-        //  but since we set it inline, we check and apply for the current mode)
-        const isDark = root.classList.contains('dark');
-        if (isDark) {
-            root.style.setProperty('--sidebar-primary', preset.sidebarPrimaryDark);
-        }
     }, [settings.colorTheme, isLoaded]);
 
     // Debounced save to localStorage

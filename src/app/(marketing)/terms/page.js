@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { FileText } from 'lucide-react';
 
 export const metadata = {
   title: 'Términos de Servicio',
@@ -9,12 +8,8 @@ export const metadata = {
 
 export default function TermsPage() {
   return (
-    <article className="container mx-auto max-w-4xl px-4 py-16 sm:px-6 md:py-24">
+    <article className="container mx-auto max-w-2xl px-4 py-16 sm:px-6 md:py-24">
       <header className="mb-12 space-y-4 border-b border-border pb-8">
-        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium text-primary">
-          <FileText className="h-3.5 w-3.5" />
-          Condiciones Legales
-        </div>
         <h1 className="text-4xl font-extrabold tracking-tight md:text-5xl">
           Términos de Servicio
         </h1>

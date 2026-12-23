@@ -92,9 +92,9 @@ const OverviewCards = ({ data }) => {
             value: netSavings,
             icon: PiggyBank,
             type: 'savings',
-            gradient: 'from-violet-500/15 to-violet-600/5 dark:from-violet-500/20 dark:to-violet-600/10',
-            iconColor: 'text-violet-600 dark:text-violet-400',
-            iconBg: 'bg-violet-500/10 dark:bg-violet-500/20',
+            gradient: 'from-teal-500/15 to-teal-600/5 dark:from-teal-500/20 dark:to-teal-600/10',
+            iconColor: 'text-teal-600 dark:text-teal-400',
+            iconBg: 'bg-teal-500/10 dark:bg-teal-500/20',
         }
     ];
 

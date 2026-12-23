@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
@@ -108,6 +108,8 @@ export default function SettingsPage() {
         lastSaved,
     } = useSettings();
     const { toast } = useToast();
+    const toastRef = useRef(toast);
+    toastRef.current = toast;
     const { t } = useTranslation();
 
     const [activeTab, setActiveTab] = useState('general');
@@ -151,7 +153,7 @@ export default function SettingsPage() {
             setActiveTab(tabParam);
         }
         if (params.get('checkout') === 'success') {
-            toast.success('¡Suscripción procesada! Tu plan se actualizará en segundos.');
+            toastRef.current.success('¡Suscripción procesada! Tu plan se actualizará en segundos.');
         }
 
         const loadSettingsData = async () => {
@@ -526,7 +528,8 @@ if (!mounted) return null;
                                 <div className="flex items-center gap-4">
                                     <div className="w-16 h-16 rounded-2xl bg-primary/10 overflow-hidden flex items-center justify-center border border-border">
                                         {profileForm.avatarUrl ? (
-                                            <img src={profileForm.avatarUrl} alt={profileForm.fullName || 'Avatar'} className="w-full h-full object-cover" />
+                                            /* eslint-disable-next-line @next/next/no-img-element */
+                                            <img src={profileForm.avatarUrl} alt={profileForm.fullName || 'Avatar'} loading="lazy" className="w-full h-full object-cover" />
                                         ) : (
                                             <User className="h-8 w-8 text-primary" />
                                         )}

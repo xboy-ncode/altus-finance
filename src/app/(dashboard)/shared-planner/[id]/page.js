@@ -310,7 +310,15 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
                        <div key={pm.id} className="flex items-center justify-between p-3 rounded-lg border border-primary/20 bg-primary/5">
                          <div className="flex items-center gap-3">
                            <div className="h-10 w-10 rounded-full bg-muted overflow-hidden">
-                             {pm.user.avatarUrl ? <img src={pm.user.avatarUrl} /> : <div className="h-full w-full bg-secondary flex items-center justify-center">{pm.user.fullName?.charAt(0) || '?'}</div>}
+                             {pm.user.avatarUrl ? (
+                               /* eslint-disable-next-line @next/next/no-img-element */
+                               <img
+                                 src={pm.user.avatarUrl}
+                                 alt={pm.user.fullName || pm.user.email || 'Avatar de solicitante'}
+                                 loading="lazy"
+                                 className="h-full w-full object-cover"
+                               />
+                             ) : <div className="h-full w-full bg-secondary flex items-center justify-center">{pm.user.fullName?.charAt(0) || '?'}</div>}
                            </div>
                            <div>
                              <p className="font-medium">{pm.user.fullName || pm.user.email}</p>
@@ -337,7 +345,15 @@ export default async function SharedGoalDetailsPage({ params, searchParams }) {
                      <div key={m.id} className="flex items-center justify-between p-3 rounded-lg border bg-card">
                        <div className="flex items-center gap-3">
                          <div className="h-10 w-10 rounded-full bg-muted overflow-hidden">
-                           {m.user.avatarUrl ? <img src={m.user.avatarUrl} /> : <div className="h-full w-full bg-secondary flex items-center justify-center">{m.user.fullName?.charAt(0) || '?'}</div>}
+                           {m.user.avatarUrl ? (
+                             /* eslint-disable-next-line @next/next/no-img-element */
+                             <img
+                               src={m.user.avatarUrl}
+                               alt={m.user.fullName || m.user.email || 'Avatar de miembro'}
+                               loading="lazy"
+                               className="h-full w-full object-cover"
+                             />
+                           ) : <div className="h-full w-full bg-secondary flex items-center justify-center">{m.user.fullName?.charAt(0) || '?'}</div>}
                          </div>
                          <div>
                            <p className="font-medium">{m.user.fullName || m.user.email}</p>

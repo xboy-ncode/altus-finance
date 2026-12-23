@@ -79,7 +79,7 @@ export default function RegisterPage() {
     return (
       <div className="relative min-h-[calc(100vh-64px)] flex items-center justify-center p-4">
         <Card className="w-full max-w-md border-white/10 bg-card/50 backdrop-blur-xl text-center p-6">
-          <Rocket className="h-12 w-12 text-primary mx-auto mb-4 animate-bounce" />
+          <Rocket className="h-12 w-12 text-primary mx-auto mb-4" />
           <CardTitle className="mb-2">¡Revisa tu correo!</CardTitle>
           <CardDescription>
             Hemos enviado un enlace de acceso a <strong>{email}</strong>. 

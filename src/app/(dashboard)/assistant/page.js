@@ -142,12 +142,12 @@ export default function AssistantPage() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-gradient-to-br from-indigo-500/80 to-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center text-primary-foreground shadow-sm">
               <Bot className="h-6 w-6" />
             </div>
             <div>
               <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-                {t('nav.assistant', 'Asistente IA')} <Sparkles className="h-5 w-5 text-indigo-500" />
+                {t('nav.assistant', 'Asistente IA')} <Sparkles className="h-5 w-5 text-primary" />
               </h1>
               <p className="text-sm text-muted-foreground">
                 Análisis conectado a tus datos financieros reales
@@ -275,13 +275,13 @@ export default function AssistantPage() {
                     animate={{ opacity: 1, y: 0 }}
                     className="flex items-start gap-3"
                   >
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-indigo-500 text-white shadow-sm">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-primary text-primary-foreground shadow-sm">
                       <Bot className="h-4 w-4" />
                     </div>
                     <div className="bg-card border shadow-sm p-3.5 rounded-2xl rounded-tl-sm flex gap-1.5 items-center">
-                      <span className="w-2 h-2 bg-indigo-500/60 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <span className="w-2 h-2 bg-indigo-500/60 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <span className="w-2 h-2 bg-indigo-500/60 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                      <span className="w-2 h-2 bg-primary/60 rounded-full animate-pulse" style={{ animationDelay: '0ms' }} />
+                      <span className="w-2 h-2 bg-primary/60 rounded-full animate-pulse" style={{ animationDelay: '150ms' }} />
+                      <span className="w-2 h-2 bg-primary/60 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
                     </div>
                   </motion.div>
                 )}

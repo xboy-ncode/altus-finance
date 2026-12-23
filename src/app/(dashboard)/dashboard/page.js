@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
     PieChart,
     RefreshCw,
@@ -39,7 +39,7 @@ export default function DashboardPage() {
     const { formatDate } = useSettings();
     const { t } = useTranslation();
 
-    const fetchData = async (showRefreshIndicator = false) => {
+    const fetchData = useCallback(async (showRefreshIndicator = false) => {
         try {
             if (showRefreshIndicator) setIsRefreshing(true);
             else setIsLoading(true);
@@ -55,11 +55,11 @@ export default function DashboardPage() {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    };
+    }, [timePeriod]);
 
     useEffect(() => {
         fetchData();
-    }, [timePeriod]);
+    }, [fetchData]);
 
     return (
         <PageLoader loading={isLoading && !dashboardData} message={t('dashboard.loading')}>

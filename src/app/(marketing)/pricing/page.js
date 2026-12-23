@@ -109,14 +109,9 @@ export default function PricingPage() {
 
   return (
     <div className="relative min-h-screen py-24 px-4">
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-primary/5 blur-[120px] rounded-full -z-10" />
-
       <div className="container mx-auto max-w-5xl">
         <div className="text-center space-y-4 mb-12">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-            <Badge variant="outline" className="px-4 py-1.5 border-primary/20 bg-primary/5 text-primary mb-4">
-              {t('marketing.pricing')}
-            </Badge>
             <h1 className="text-4xl md:text-6xl font-bold tracking-tight">
               {t('marketing.pricingTitle')}
             </h1>
@@ -170,7 +165,7 @@ export default function PricingPage() {
             </button>
             <span className={`text-sm ${billingCycle === 'yearly' ? 'text-foreground font-semibold' : 'text-muted-foreground'}`}>
               {t('marketing.yearly')}
-              <Badge variant="secondary" className="ml-2 bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
+              <Badge variant="secondary" className="ml-2 bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">
                 {t('marketing.save20')}
               </Badge>
             </span>
@@ -194,17 +189,17 @@ export default function PricingPage() {
                 >
                   {plan.popular && (
                     <div className="absolute top-0 right-0">
-                      <div className="bg-primary text-primary-foreground text-[10px] font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider">
+                      <div className="bg-primary text-primary-foreground text-xs font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider">
                         {t('marketing.mostPopular')}
                       </div>
                     </div>
                   )}
 
                   <CardHeader>
-                    <div className={`w-12 h-12 rounded-2xl ${plan.bgColor} flex items-center justify-center mb-4`}>
-                      <Icon className={`h-6 w-6 ${plan.color}`} />
+                    <div className="flex items-center gap-3 mb-1">
+                      <Icon className={`h-5 w-5 shrink-0 ${plan.color}`} />
+                      <CardTitle className="text-2xl font-bold">{plan.name}</CardTitle>
                     </div>
-                    <CardTitle className="text-2xl font-bold">{plan.name}</CardTitle>
                     <CardDescription className="min-h-[40px]">{plan.description}</CardDescription>
                   </CardHeader>
 
@@ -230,7 +225,7 @@ export default function PricingPage() {
                           <div className={`h-5 w-5 rounded-full ${plan.bgColor} flex items-center justify-center shrink-0`}>
                             <Check className={`h-3 w-3 ${plan.color}`} />
                           </div>
-                          <span className="text-muted-foreground/90">{feature}</span>
+                          <span className="text-muted-foreground">{feature}</span>
                         </div>
                       ))}
                     </div>

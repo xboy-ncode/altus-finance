@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -71,9 +71,11 @@ export default function TransactionsPage() {
     const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = newest first
     const { formatCurrency, formatDate } = useSettings();
     const { toast } = useToast();
+    const toastRef = useRef(toast);
+    toastRef.current = toast;
     const { t } = useTranslation();
 
-    const fetchTransactions = async () => {
+    const fetchTransactions = useCallback(async () => {
         try {
             const [res, cats] = await Promise.all([
                 fetch('/api/transactions'),
@@ -87,15 +89,15 @@ export default function TransactionsPage() {
             setAvailableCategories([...new Set([...namesFromDb, ...namesFromTxs])]);
         } catch (error) {
             console.error('Error cargando transacciones:', error);
-            toast.error('Error al cargar las transacciones');
+            toastRef.current.error('Error al cargar las transacciones');
         } finally {
             setIsLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchTransactions();
-    }, []);
+    }, [fetchTransactions]);
 
     const filteredTransactions = useMemo(() => {
         let result = transactions.filter(tx => {

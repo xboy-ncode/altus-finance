@@ -86,7 +86,7 @@ export default function SupportPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [activeGuideId, setActiveGuideId] = useState(null);
 
-    const categories = [
+    const categories = useMemo(() => [
         {
             id: 'gettingStarted',
             title: t('support.categories.gettingStarted'),
@@ -111,21 +111,20 @@ export default function SupportPage() {
             color: 'text-amber-500',
             bg: 'bg-amber-500/10'
         }
-    ];
-
-    const faqsRaw = t('support.faqs', { returnObjects: true });
-    const faqs = Array.isArray(faqsRaw) ? faqsRaw : [];
+    ], [t]);
 
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
     const filteredFaqs = useMemo(() => {
+        const faqsRaw = t('support.faqs', { returnObjects: true });
+        const faqs = Array.isArray(faqsRaw) ? faqsRaw : [];
         if (!normalizedQuery) return faqs;
         return faqs.filter(
             (faq) =>
                 faq.q?.toLowerCase().includes(normalizedQuery) ||
                 faq.a?.toLowerCase().includes(normalizedQuery)
         );
-    }, [faqs, normalizedQuery]);
+    }, [t, normalizedQuery]);
 
     const filteredCategories = useMemo(() => {
         if (!normalizedQuery) return categories;

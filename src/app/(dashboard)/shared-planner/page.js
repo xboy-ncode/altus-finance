@@ -71,7 +71,8 @@ export default async function SharedPlannerPage() {
                 <Card className="hover:shadow-md transition-all hover:border-primary/50 cursor-pointer h-full flex flex-col overflow-hidden group">
                   {goal.coverImageUrl && (
                     <div className="h-32 w-full overflow-hidden bg-muted relative">
-                      <img src={goal.coverImageUrl} alt={goal.title} className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500" />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={goal.coverImageUrl} alt={goal.title} loading="lazy" className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500" />
                     </div>
                   )}
                   <CardHeader className="pb-2">
