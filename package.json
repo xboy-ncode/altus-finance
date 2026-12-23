@@ -36,6 +36,7 @@
     "postgres": "^3.4.9",
     "radix-ui": "^1.4.3",
     "react": "19.1.0",
+    "react-day-picker": "^9.13.0",
     "react-dom": "19.1.0",
     "react-i18next": "^17.0.3",
     "recharts": "^2.15.4",
@@ -46,6 +47,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@types/node": "25.0.2",
+    "@types/react": "19.3.4",
     "autoprefixer": "^10.4.22",
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.10",

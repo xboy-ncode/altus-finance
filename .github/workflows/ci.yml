@@ -22,9 +22,8 @@ jobs:
         with:
           node-version: 20
 
-      # Switch to `npm ci` once package-lock.json is regenerated locally after freeing disk space
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci
 
       - name: Type check
         run: npx tsc --noEmit
